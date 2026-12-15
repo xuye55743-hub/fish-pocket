@@ -24,3 +24,7 @@ Run 49463313130 resolved both Bot versions and passed the official package consi
 ## Native session migration
 
 Run 49463743716 verified that appendPluginRecord, pluginRecordOf and Session moved intact from dsh-session to dsh-session-store. Update the two production import sites and their tests, keeping session records and original tool execution/permission logic. DS Bot 0.4.12's shared gateway URL predicate now covers custom connectors; apply the original private-network HTTP predicate there, preserving HTTPS and the existing scope, rather than rewriting unrelated provider checks. Re-run the original tests to verify the migration. Other API changes, including tool executor and chat preset, still need work.
+
+## Fifth CI findings
+
+Run 49464000884 stable Bot: 531 tests, 478 passed, 23 failed; 30 other results. The production session import migration removed cascading import errors, and the LAN gateway integration test now passes. The fail-closed warning test still pointed to the removed old patch site: update its fixture to the actual patch list, retaining the same assertions. Remaining work includes session construction, obsolete native executor and Office modules, runtime context, PTC, Bot IDs and the Cordis schema API. Gather exact replacement declarations before changing these integrations. No release or IPA yet.

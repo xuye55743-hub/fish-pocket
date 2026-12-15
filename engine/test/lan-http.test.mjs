@@ -33,7 +33,7 @@ test("the pinned ds-bot still has every line the patch replaces", () => {
 test('a ds-bot that changed is left as it is, with one warning', () => {
   const warnings = [];
   const source = 'export const other = 1\n';
-  const url = 'file:///x/node_modules/ds-bot/src/host/connectors/index.js';
+  const url = 'file:///x/node_modules' + PATCHES[0].file;
   assert.equal(patchSource(url, source, (m) => warnings.push(m)), source);
   assert.equal(patchSource(url, source, (m) => warnings.push(m)), source);
   assert.equal(warnings.length, 1);

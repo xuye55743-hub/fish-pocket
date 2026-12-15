@@ -33,3 +33,24 @@ for(const file of ['src/host/connectors/index.js','src/host/connectors/gateway.j
     for(let i=0;i<lines.length;i++) if(/https|loopback|insecure|private address/i.test(lines[i])) console.log(i+1,lines.slice(Math.max(0,i-2),i+3).join('\n').slice(0,1000));
   }
 }
+
+// Inspect the replacement session factory and executor APIs without bypassing tests.
+const store = await import('@deepseek-ai/dsh-session-store');
+for (const name of ['Session','SessionStore','SessionPreparation']) {
+  const ctor=store[name];
+  if (typeof ctor !== 'function') continue;
+  console.log('SESSION API',name,'static',Object.getOwnPropertyNames(ctor),'prototype',Object.getOwnPropertyNames(ctor.prototype));
+}
+for(const name of ['dsh-session-store','dsh-session-data','dsh-session-data-persisted','dsh-tools','dsh-tool-bash','dsh-tool-fs','dsh-skill-office','dsh-ptc-runtime','cordis-plugin-include','cordis-plugin-loader']) {
+  const dir=path.join(root,'@deepseek-ai',name);
+  if(!fs.existsSync(dir)) continue;
+  const pkg=JSON.parse(fs.readFileSync(path.join(dir,'package.json'),'utf8'));
+  console.log('PACKAGE',name,JSON.stringify(pkg.exports??pkg.main));
+  const lib=path.join(dir,'lib');
+  if (!fs.existsSync(lib)) continue;
+  for(const file of fs.readdirSync(lib).filter(n=>n.endsWith('.d.ts'))) {
+    const lines=fs.readFileSync(path.join(lib,file),'utf8').split('\n');
+    const hits=lines.map((line,i)=>({line,i})).filter(x=>/class Session|constructor\(|createSession|create\(|registerExecutor|execute\(|entryListSchema|export.*Schema|office_render|office_convert/.test(x.line));
+    for(const {line,i} of hits.slice(0,35)) console.log('API',name,file,i+1,line.slice(0,500));
+  }
+}
