@@ -12,3 +12,7 @@ Based on Fish Pocket by imsai-sh: https://github.com/imsai-sh/fish-pocket . For 
 ## First CI findings and retry
 
 Run 49462905350: dependency resolution failed because the existing 0.2 lockfile retained old peers. Community metadata passed. dshmarket 1.88.2 declares compatibility with the 0.3 prerelease range; the public Agent Bridge 1.1.0 excludes 0.3. DS Bot 0.4.7 has wildcard peers, including legacy executor packages, so compatibility remains unproven. The next run resolves from a clean lockfile and aligns existing shared official packages to the matching NEXT runtime. Do not use --force or --legacy-peer-deps. The original native phone features remain intact. No community plugin is auto-enabled before compatibility and permission review.
+
+## Second CI findings and retry
+
+Run 49463015927 found ds-bot 0.4.7 pulls optional legacy executor and fs-patch peers; fs-patch defaulted to 0.2.2-alpha.3 and Cordis to 4.0.6-alpha.2. Registry metadata verified fs-patch 0.3.0-rc.2, ds-bot 0.4.12 and 0.4.13-alpha.4. Align Cordis 4.2.0 and fs-patch 0.3.0-rc.2. Upgrade Bot dependency and builtin pin together. Test both Bot candidates without overriding old executor packages to nonexistent versions, and probe community market only after the original tests and iOS bundle assembly pass. No native phone modules changed. Community market is not enabled in a released app yet.

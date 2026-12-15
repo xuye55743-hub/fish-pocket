@@ -9,6 +9,10 @@ jobs:
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        ds-bot: ['0.4.12', '0.4.13-alpha.4']
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,6 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Select tested Bot release
+        working-directory: engine
+        env:
+          BOT_VERSION: ${{ matrix.ds-bot }}
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; for (const [file, patch] of [["package.json", p => p.dependencies["ds-bot"] = process.env.BOT_VERSION], ["plugins/ios-host/pins.json", p => p["ds-bot"].version = process.env.BOT_VERSION]]) {const p = JSON.parse(fs.readFileSync(file)); patch(p); fs.writeFileSync(file, JSON.stringify(p,null,2)+"\n");}'
       - name: Resolve candidate engine and refresh lockfile
         working-directory: engine
         run: |
@@ -25,7 +35,7 @@ jobs:
       - name: Save candidate lockfile for review
         uses: actions/upload-artifact@v4
         with:
-          name: dsh-03-candidate-lock
+          name: dsh-03-candidate-lock-${{ matrix.ds-bot }}
           path: engine/package-lock.json
           retention-days: 5
       - name: Verify consistent Harness versions
@@ -36,6 +46,12 @@ jobs:
         run: npm test
       - name: Validate actual iOS bundle assembly
         run: bash scripts/build-engine.sh
+      - name: Evaluate community market in an isolated dependency graph
+        working-directory: engine
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund dshmarket@1.88.2
+          npm ls @deepseek-ai/dsh-settings @deepseek-ai/cordis dshmarket
+          npm test
   community:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -51,6 +67,8 @@ jobs:
           npm view dshmarket@1.88.2 version engines dependencies peerDependencies --json
           npm view @agents-anywhere/dsh-agent-bridge@1.1.0 version engines dependencies peerDependencies --json
           npm view ds-bot@0.4.7 version engines dependencies peerDependencies --json
+          npm view ds-bot@0.4.12 dependencies peerDependencies peerDependenciesMeta --json
+          npm view ds-bot@0.4.13-alpha.4 dependencies peerDependencies peerDependenciesMeta --json
           npm view ds-bot dist-tags --json
           npm view @agents-anywhere/dsh-agent-bridge dist-tags --json
           npm view @deepseek-ai/dsh-tool-executor-ptc dist-tags --json
