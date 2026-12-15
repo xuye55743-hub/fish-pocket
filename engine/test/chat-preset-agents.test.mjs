@@ -65,8 +65,8 @@ function harness({ preset = 'chat', log = [], efforts = ['off', 'high'] } = {}) 
     get: (name) => ({
       agentPresets: { composedPreset: () => state.preset },
       agents: { get: () => agent, list: () => [] },
-      sessionController: {
-        modelCatalog: async () => ({
+      modelController: {
+        catalog: async () => ({
           default: { ...DEFAULT },
           groups: [{ id: 'p', models: [{ id: 'm', reasoning: { efforts: efforts.map((id) => ({ id })) } }] }],
         }),

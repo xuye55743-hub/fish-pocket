@@ -158,7 +158,7 @@ struct ModelSettingsPage: View {
 
     /// The name of the model new sessions start with.
     private func loadDefaultModel() async {
-        if let value = try? await app.client.call("session/modelCatalog") {
+        if let value = try? await app.client.call("models/catalog") {
             let provider = value["default"]["provider"].string, model = value["default"]["model"].string
             let group = value["groups"].array.first { $0["id"].string == provider }
             defaultModel = group?["models"].array.first { $0["id"].string == model }?["name"].string ?? model

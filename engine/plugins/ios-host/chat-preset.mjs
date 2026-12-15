@@ -124,9 +124,9 @@ export function installChatPreset(ctx) {
 
   // Chat's level: the default model with thinking off; undefined when the default has no "off".
   const levels = async () => {
-    const controller = ctx.get('sessionController');
-    if (typeof controller?.modelCatalog !== 'function') return undefined;
-    const catalog = await controller.modelCatalog();
+    const controller = ctx.get('modelController');
+    if (typeof controller?.catalog !== 'function') return undefined;
+    const catalog = await controller.catalog();
     if (catalog?.default?.provider === undefined || catalog.default.model === undefined) return undefined;
     const off = chooseSelection(catalog, catalog.default, { effort: 'off' });
     return 'error' in off ? undefined : { off: off.selection, fallback: { ...catalog.default } };

@@ -452,7 +452,7 @@ private struct SubagentSettingsPage: View {
     private func loadCatalog() async {
         catalogFailed = false
         do {
-            catalog = try await app.client.call("session/modelCatalog")
+            catalog = try await app.client.call("models/catalog")
         } catch {
             catalogFailed = true
         }

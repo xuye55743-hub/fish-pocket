@@ -158,7 +158,7 @@ final class MiniAppAgent {
     /// the default new sessions start on.
     func models() async throws -> JSON {
         let app = try await engine()
-        let value = try await app.client.call("session/modelCatalog")
+        let value = try await app.client.call("models/catalog")
         var current: JSON = .null
         if let provider = value["default"]["provider"].string, let model = value["default"]["model"].string {
             current = ["model": .string("\(provider)/\(model)"), "effort": value["default"]["reasoningEffort"].string.map(JSON.string) ?? .null]

@@ -36,6 +36,36 @@ export function nativeClient({ url, cookie }) {
 
 export async function checkNative({ url, cookie, dir, engine, market }) {
   const { request, post, call, apply } = nativeClient({ url, cookie });
+  const catalog = await call('models/catalog');
+  for (const field of ['groups', 'failures', 'routableProviders']) {
+    assert.ok(Array.isArray(catalog[field]), 'models/catalog ' + field);
+  }
+  assert.ok((await call('deepseekChatImport/limits')).maxUploadBytes > 0);
+  assert.ok((await call('agentPresets/list')).presets.some(preset => preset.id === 'chat'));
+  const anonymous = await fetch(new URL('/api/models/initializeDefaultModel', url), {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: url.origin },
+    body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(),
+      method: 'models/initializeDefaultModel', payload: { args: {} } }),
+    redirect: 'manual', signal: AbortSignal.timeout(5000),
+  });
+  assert.ok([401, 403].includes(anonymous.status), 'model initialization needs authentication');
+  // A loaded image plugin with the old connection API returned 503 on
+  // every route. Check the actual endpoints ImageGen.swift uses and the
+  // authorization of each one, without starting a paid generation.
+  for (const [name, method, field] of [
+    ['settings-health', 'GET', 'settings'], ['subscription-status', 'POST', 'statuses'],
+    ['studio', 'GET', 'providers'],
+  ]) {
+    const route = '/plugins/dsh-image-gen/' + name;
+    const denied = await fetch(new URL(route, url), {
+      method, headers: { origin: url.origin }, redirect: 'manual', signal: AbortSignal.timeout(5000),
+    });
+    assert.ok([401, 403].includes(denied.status), 'anonymous ' + name);
+    const response = await request(route, method === 'POST' ? {} : undefined);
+    assert.equal(response.status, 200, name);
+    assert.ok(Object.hasOwn(await response.json(), field), name + ' missing ' + field);
+  }
+  console.log('Model catalog, import, preset and authenticated image APIs passed');
   const state = await post('/api/bot', { endpoint: 'state', payload: {} });
   assert.ok(Array.isArray(state.bots) && Array.isArray(state.rooms), 'Bot team state');
   const { workspace } = await call('workspace/create', { request: { path: path.join(dir, 'workspace') } });

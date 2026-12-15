@@ -11,7 +11,7 @@ const module = new URL('../runtime/worker-stop.mjs', import.meta.url).href;
 
 /// A worker standing in for the engine: like DSH, on SIGTERM it takes a moment to write out
 /// what it holds, then exits. `handles: false` leaves SIGTERM unanswered.
-async function engine({ handles = true } = {}) {
+async function engine(t, { handles = true } = {}) {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-worker-stop-')), 'session.jsonl');
   const worker = new Worker(`
     const { parentPort, workerData } = require('node:worker_threads');
@@ -29,12 +29,18 @@ async function engine({ handles = true } = {}) {
       parentPort.postMessage('ready');
     })();
   `, { eval: true, workerData: { module, file, handles } });
-  await once(worker, 'message');
+  // A failed timing assertion must not strand a live worker or hide the
+  // failure from the test runner. Keep the explicit terminations below.
+  t.after(async () => {
+    await worker.terminate();
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  });
+  assert.deepEqual(await once(worker, 'message', { signal: AbortSignal.timeout(15000) }), ['ready']);
   return { worker, file };
 }
 
-test('asked to stop, the engine writes out what it holds before it exits', async () => {
-  const { worker, file } = await engine();
+test('asked to stop, the engine writes out what it holds before it exits', async t => {
+  const { worker, file } = await engine(t);
   const { outcome, ms } = await stopWorker(worker, { grace: 5000 });
   assert.equal(outcome, 'stopped');
   assert.ok(ms >= 100, `stopped after ${ms} ms, before it had written`);
@@ -42,14 +48,14 @@ test('asked to stop, the engine writes out what it holds before it exits', async
   await worker.terminate();
 });
 
-test('cut off with terminate() alone, as restarting used to, it writes nothing', async () => {
-  const { worker, file } = await engine();
+test('cut off with terminate() alone, as restarting used to, it writes nothing', async t => {
+  const { worker, file } = await engine(t);
   await worker.terminate();
   assert.equal(fs.existsSync(file), false);
 });
 
-test('an engine that does not stop in time is late, and is then cut off', async () => {
-  const { worker, file } = await engine({ handles: false });
+test('an engine that does not stop in time is late, and is then cut off', async t => {
+  const { worker, file } = await engine(t, { handles: false });
   const { outcome, ms } = await stopWorker(worker, { grace: 150 });
   assert.equal(outcome, 'late');
   assert.ok(ms >= 150 && ms < 2000, `late after ${ms} ms`);
@@ -64,6 +70,16 @@ test('a worker that has exited already is stopped at once', async () => {
   const started = Date.now();
   assert.equal((await stopWorker(worker, { grace: 5000 })).outcome, 'stopped');
   assert.ok(Date.now() - started < 1000);
+});
+
+test('the full grace interval is available and a late worker releases its listener', async () => {
+  const worker = Object.assign(new EventEmitter(), { threadId: 1, postMessage() {} });
+  for (const grace of [8, 19, 37, 56, 90]) {
+    const { outcome, ms } = await stopWorker(worker, { grace });
+    assert.equal(outcome, 'late');
+    assert.ok(ms >= grace, `late after ${ms} ms of ${grace}`);
+    assert.equal(worker.listenerCount('exit'), 0);
+  }
 });
 
 test('only the stop message is raised as SIGTERM', () => {

@@ -23,16 +23,28 @@ export function answerStop(port, target = process) {
 /// `stopped` (with how long it took) or `late`, when it has not exited by then and is still to
 /// be cut off. A worker that has already exited is `stopped` at once.
 export async function stopWorker(worker, { grace }) {
-  const asked = Date.now();
+  const asked = performance.now();
   // threadId turns -1 just before the worker's 'exit' is emitted: until then it is still to come.
   if (worker.threadId === -1) return { outcome: 'stopped', ms: 0 };
-  const exited = new Promise((resolve) => worker.once('exit', () => resolve('stopped')));
-  try {
-    worker.postMessage({ type: STOP_MESSAGE });
-  } catch {}
-  let timer;
-  const late = new Promise((resolve) => { timer = setTimeout(() => resolve('late'), grace); });
-  const outcome = await Promise.race([exited, late]);
-  clearTimeout(timer);
-  return { outcome, ms: Date.now() - asked };
+  return new Promise(resolve => {
+    let timer;
+    const finish = outcome => {
+      clearTimeout(timer);
+      worker.off('exit', onExit);
+      resolve({ outcome, ms: Math.floor(performance.now() - asked) });
+    };
+    const onExit = () => finish('stopped');
+    // A Node timer can wake up a fraction of a millisecond early. Give the
+    // engine the full grace period to flush its last events before cutting it off.
+    const checkDeadline = () => {
+      const left = grace - (performance.now() - asked);
+      if (left > 0) timer = setTimeout(checkDeadline, Math.ceil(left));
+      else finish('late');
+    };
+    worker.once('exit', onExit);
+    timer = setTimeout(checkDeadline, grace);
+    try {
+      worker.postMessage({ type: STOP_MESSAGE });
+    } catch {}
+  });
 }

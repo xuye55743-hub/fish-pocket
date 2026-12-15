@@ -1,4 +1,5 @@
-# Compile the app for the iOS simulator on every PR into main or release, without signing or running it.
+# Compile for the iOS simulator on every PR into main or release. On the
+# compatibility branch also compile for iOS and boot a disposable simulator.
 # Pushes to release are not built here: they only carry commits already checked on main or in a PR.
 # The same steps as scripts/run-sim.sh up to `xcodebuild build`: fetch nodejs-mobile,
 # Python and FFmpeg, build libgit2, assemble the engine tree, generate the project, compile.
@@ -23,39 +24,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # These are macOS C tests, independent of the iOS 27 SDK. Validate all
-  # Darwin-only cases even if the Xcode runner is queued or the app fails.
-  native:
-    if: github.ref == 'refs/heads/dsh-0.3-compat'
-    runs-on: macos-26
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: engine/package-lock.json
-      - name: Build native bridges and check the platform-specific tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          scripts/build-image-addon.sh
-          scripts/build-git-addon.sh
-          cd engine
-          npm ci --ignore-scripts --no-audit --no-fund
-          node --test --test-reporter=tap test/git.test.mjs test/root.test.mjs test/sharp.test.mjs test/office-kit-ios.test.mjs | tee "$RUNNER_TEMP/native.tap"
-          grep -qx '# skipped 0' "$RUNNER_TEMP/native.tap"
-          node --test test/lan-http.test.mjs
-
   build:
     # The Xcode the app is built with everywhere else: local builds and Xcode Cloud are on
     # Xcode 27, and an older compiler here fails code they accept (it gave up type-checking a
     # long SwiftUI body). `xcode-27` is GitHub's macOS 27 image.
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -101,6 +75,20 @@ jobs:
         if: steps.python.outputs.cache-hit != 'true'
         run: scripts/fetch-python.sh
 
+      # app/project.yml embeds these separately from the interpreter.
+      - name: Cache Python packages for simulator and device
+        id: python-packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            vendor/python-packages/iphonesimulator
+            vendor/python-packages/iphoneos
+          key: python-packages-${{ hashFiles('scripts/fetch-python-packages.sh', 'scripts/build-python-packages.sh') }}
+
+      - name: Fetch Python packages
+        if: steps.python-packages.outputs.cache-hit != 'true'
+        run: scripts/fetch-python-packages.sh
+
       # A path function new to Node would slip past native/root: stop here instead.
       - name: Check NodeMobile imports
         run: scripts/check-root-imports.sh
@@ -138,23 +126,39 @@ jobs:
         run: scripts/build-engine.sh
 
       - name: Generate project
+        id: project
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
           cd app && xcodegen generate --quiet
 
       # The vendored xcframeworks are arm64 only; a generic destination would add x86_64.
       - name: Compile (iOS simulator)
+        id: simulator
         working-directory: app
         run: |
-          xcodebuild -project DshIOS.xcodeproj -scheme DshIOS \
+          xcodebuild -project DshIOS.xcodeproj -scheme DshIOS -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/DerivedData -skipPackagePluginValidation \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO COMPILATION_CACHE_ENABLE_CACHING=NO \
             build -quiet
 
+      # Reuse the same Mac and vendor libraries. The native tests and the
+      # device compile each report their result even if the other fails.
+      - name: Build native bridges and check the platform-specific tests
+        if: ${{ !cancelled() && github.ref == 'refs/heads/dsh-0.3-compat' && steps.project.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/build-image-addon.sh
+          scripts/build-git-addon.sh
+          cd engine
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test --test-reporter=tap test/git.test.mjs test/root.test.mjs test/sharp.test.mjs test/office-kit-ios.test.mjs | tee "$RUNNER_TEMP/native.tap"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/native.tap"
+          node --test test/lan-http.test.mjs
       # Compile only. No signing material or downloadable build on the public fork.
       - name: Compile for iPhone and iPad (unsigned)
-        if: github.ref == 'refs/heads/dsh-0.3-compat'
+        if: ${{ !cancelled() && github.ref == 'refs/heads/dsh-0.3-compat' && steps.project.outcome == 'success' }}
         working-directory: app
         run: |
           xcodebuild -project DshIOS.xcodeproj -scheme DshIOS -configuration Release \
@@ -162,3 +166,20 @@ jobs:
             -derivedDataPath build/DerivedData -skipPackagePluginValidation \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
             build -quiet
+
+      - name: Launch Fish Pocket and check its embedded engine on iOS
+        if: ${{ !cancelled() && github.ref == 'refs/heads/dsh-0.3-compat' && steps.simulator.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIM_DEVICE="$(xcrun simctl list devices available -j | node -e '
+            const { devices } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const phones = Object.entries(devices).filter(([id]) => id.includes(".iOS-27-"))
+              .sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true }))
+              .flatMap(([, rows]) => rows.filter(d => d.name.startsWith("iPhone") && !d.name.includes("Duo")));
+            if (!phones.length) throw new Error("No iOS 27 iPhone simulator installed");
+            process.stdout.write(phones[0].udid);
+          ')"
+          export SIM_DEVICE
+          xcrun simctl bootstatus "$SIM_DEVICE" -b
+          SMOKE_SCREENS=key scripts/smoke-sim.sh "$RUNNER_TEMP/fish-smoke"

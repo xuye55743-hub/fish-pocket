@@ -28,7 +28,7 @@ enum FishPocketEverywhere {
         let mirror = app.settings
         if !mirror.loaded { await mirror.reload() }
         guard mirror.serves(modelNamespace) else { throw Failure.notReady }
-        let catalog = try await app.client.call("session/modelCatalog")
+        let catalog = try await app.client.call("models/catalog")
         guard let model = catalog["groups"].array.first(where: { $0["id"].string == FishPocketAPI.provider })?["models"].array.first?["id"].string
         else { throw Failure.noModels }
         var ops: [SettingsOp] = [.set(["provider"], .string(FishPocketAPI.provider)), .set(["model"], .string(model))]

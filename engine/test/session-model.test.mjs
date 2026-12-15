@@ -47,9 +47,8 @@ function route({ current } = {}) {
       resolveAgent: async (id) => id === 'gone' ? { error: new Error('no such session') } : {
         agent: { model: { current: () => current, select: (selection) => selected.push({ id, selection }) } },
       },
-      modelCatalog: async () => catalog,
       selectModel: () => assert.fail('selectModel saves the default; the route must not use it'),
-    } : name === 'llm' ? { resolveCallConfig: async () => ({}) } : undefined,
+    } : name === 'modelController' ? { catalog: async () => catalog } : name === 'llm' ? { resolveCallConfig: async () => ({}) } : undefined,
   };
   installSessionModel(ctx);
   const post = async (body) => {

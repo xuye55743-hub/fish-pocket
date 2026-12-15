@@ -111,7 +111,7 @@ final class ModelProvidersModel {
                 )
             }
             if next.contains(where: \.isAccount) {
-                let catalog = try? await app.client.call("session/modelCatalog")
+                let catalog = try? await app.client.call("models/catalog")
                 let available = catalog?["groups"].array.contains { $0["id"].string == "deepseek-account" && !$0["models"].array.isEmpty } ?? false
                 for index in next.indices where next[index].isAccount { next[index].accountAvailable = available }
             }

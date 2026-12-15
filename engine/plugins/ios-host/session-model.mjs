@@ -20,7 +20,7 @@ const failure = (kind, message, status) => json({ error: { kind, message } }, st
 
 /**
  * The selection a request asks for.
- * @param {{groups: {id: string, models: {id: string, reasoning?: {efforts: {id: string}[]}}[]}[]}} catalog - `session.modelCatalog()`.
+ * @param {{groups: {id: string, models: {id: string, reasoning?: {efforts: {id: string}[]}}[]}[]}} catalog - `models.catalog()`.
  * @param {{provider: string, model: string, reasoningEffort?: string} | undefined} current - what the Session runs on now.
  * @param {{model?: string, effort?: string}} wanted
  * @returns {{selection: {provider: string, model: string, reasoningEffort?: string}} | {error: {kind: string, message: string}}}
@@ -71,7 +71,7 @@ export function installSessionModel(ctx) {
       const controller = ctx.get('sessionController');
       const resolved = await controller.resolveAgent(sessionId);
       if ('error' in resolved) return failure('not-found', String(resolved.error), 404);
-      const catalog = await controller.modelCatalog();
+      const catalog = await ctx.get('modelController').catalog();
       const chosen = chooseSelection(catalog, resolved.agent.model.current() ?? catalog.default, { model, effort });
       if ('error' in chosen) return failure(chosen.error.kind, chosen.error.message, chosen.error.kind === 'not-found' ? 404 : 400);
       try {

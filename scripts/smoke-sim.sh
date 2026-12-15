@@ -100,7 +100,7 @@ trap 'rm -f "$jar"' EXIT
 host="$(printf '%s' "$web_url" | sed -E 's#^[a-z]+://([^/]+)/.*#\1#')"
 printf 'engine at %s\n' "$host"
 code="$(curl -s -c "$jar" -o /dev/null -w '%{http_code}' "$web_url")"
-[ "$code" = 303 ] || { echo "launch token refused ($code): $web_url" >&2; exit 1; }
+[ "$code" = 303 ] || { echo "launch token refused ($code)" >&2; exit 1; }
 call() { # call <endpoint> <args json>
   curl -s -b "$jar" -H 'Content-Type: application/json' \
     -d "{\"type\":\"client-request\",\"rpcId\":\"smoke\",\"method\":\"$1\",\"payload\":{\"args\":$2}}" \
@@ -146,7 +146,11 @@ check "ds-bot backend answers /api/bot" "r.ok === true && Array.isArray(r.value.
 check "image-gen settings are served" "r.result.ok === true && r.result.value.namespaces.some(n => n.ns === 'image-gen')" \
   "$(call settings/describe '{}')"
 health="$(curl -s -b "$jar" "http://$host/plugins/dsh-image-gen/settings-health")"
-check "dsh-image-gen answers its settings-health route" "typeof r === 'object' && r !== null" "$health"
+check "dsh-image-gen answers its settings-health route" "typeof r === 'object' && r !== null && Object.hasOwn(r, 'settings') && !r.error" "$health"
+
+check "native model picker can read the DSH model catalog" \
+  "r.result.ok === true && Array.isArray(r.result.value.groups) && Array.isArray(r.result.value.routableProviders)" \
+  "$(call models/catalog '{}')"
 
 check "session list reads" "r.result.ok === true && Array.isArray(r.result.value.items)" \
   "$(call session/list '{"_request":{}}')"

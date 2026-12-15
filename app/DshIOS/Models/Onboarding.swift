@@ -74,7 +74,7 @@ extension AppModel {
         // the DeepSeek account, and Fish Pocket (its runtime key arrives with signing in).
         var signedInRoutes: Set<String> = []
         if rows.contains(where: { $0.provider == "deepseek-account" || $0.provider == FishPocketAPI.provider }),
-           let catalog = try? await client.call("session/modelCatalog") {
+           let catalog = try? await client.call("models/catalog") {
             for group in catalog["groups"].array where !group["models"].array.isEmpty {
                 if let id = group["id"].string { signedInRoutes.insert(id) }
             }

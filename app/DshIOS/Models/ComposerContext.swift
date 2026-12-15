@@ -136,7 +136,7 @@ final class ModelCatalog {
         reads += 1
         defer { reads -= 1 }
         let client = app.client, slot = app.catalogs.catalog
-        _ = await slot.value(at: app.modelCatalogRevision, force: force) { try? await client.call("session/modelCatalog") }
+        _ = await slot.value(at: app.modelCatalogRevision, force: force) { try? await client.call("models/catalog") }
         guard asker === app, let value = slot.latest else { return }
         show(value)
         weigh(Self.defaultOf(value))
@@ -173,7 +173,7 @@ final class ModelCatalog {
                 if Task.isCancelled { return }
             } while app.modelCatalogRevision != revision
             let client = app.client
-            let value = await app.catalogs.catalog.value(at: revision, force: true) { try? await client.call("session/modelCatalog") }
+            let value = await app.catalogs.catalog.value(at: revision, force: true) { try? await client.call("models/catalog") }
             if Task.isCancelled { return }
             // A read that failed leaves the wait to the next one a page or an event makes.
             guard asker === app, let value else { break }
@@ -209,7 +209,7 @@ final class ModelCatalog {
         return a.provider == b.provider && a.model == b.model && a.effort == b.effort
     }
 
-    /// The providers of a `session/modelCatalog` answer, in the app's order (Mini Apps read it too).
+    /// The providers of a `models/catalog` answer, in the app's order (Mini Apps read it too).
     static func groups(of value: JSON) -> [ModelGroup] {
         ComposerContext.ordered(value["groups"].array.map { group in
             let id = group["id"].string ?? ""
@@ -355,7 +355,7 @@ final class ComposerContext {
     /// but leaves the default on DeepSeek official, where the first message would fail.
     /// The target is the catalog default, else the first model of a line signing in or a key
     /// opens (Fish Pocket, the DeepSeek account, DeepSeek's own API), as
-    /// `session/initializeDefaultModel` picks the account's first when that call has not landed
+    /// `models/initializeDefaultModel` picks the account's first when that call has not landed
     /// yet. Never a provider the person added: signed out of everything with only such a one
     /// left (a test entry, an address that no longer answers), the message went there and
     /// retried for a minute. Left on the gone model instead, the turn fails at once as signed

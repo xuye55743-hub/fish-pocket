@@ -6,7 +6,7 @@
     "@deepseek-ai/dsh": "0.3.0-rc.2",
     "@xrn1997/dsh-session-delete": "0.18.0",
     "ds-bot": "0.4.12",
-    "dsh-image-gen": "0.11.4",
+    "dsh-image-gen": "0.13.0",
     "iconv-lite": "0.7.3",
     "just-bash": "3.6.2",
     "node-addon-require-builtin-ios-arm64": "file:./shims/node-addon-require-builtin-ios-arm64",

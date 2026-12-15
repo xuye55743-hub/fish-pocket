@@ -159,7 +159,7 @@ final class AccountModel {
         // First frame of a finished sign-in: pick the account's default model, as the web client does.
         if phase == "succeeded", let id = attempt?["id"].string, initializedAttempt != id {
             initializedAttempt = id
-            Task { _ = try? await client.call("session/initializeDefaultModel") }
+            Task { _ = try? await client.call("models/initializeDefaultModel") }
         }
         Task { await refreshDetails() }
     }

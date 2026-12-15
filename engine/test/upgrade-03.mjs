@@ -60,7 +60,7 @@ async function checkProfile(auth) {
     const { workspace } = await rpc('workspace/create', { path: path.join(dir, 'workspace') });
     const config = {
       api: 'openai-completions', baseURL, apiKeyEnv: 'FISH_TEST_KEY',
-      models: [{ id: model, name: 'Fixture', maxTokens: 1024, contextWindow: 65536 }],
+      models: [model, 'mini-model'].map(id => ({ id, name: id, maxTokens: 1024, contextWindow: 65536 })),
     };
     await call('settings/update', { ns: 'llm-pi-ai', patch: { providers: { [provider]: config } } });
     await setVoice(true);
@@ -85,6 +85,23 @@ async function checkProfile(auth) {
   assert.equal(saved.guidance, voice.guidance);
   assert.equal(await listed(sessionId), true);
   assert.equal(await listed(deletedId), false);
+  if (phase === 'upgrade' || phase === 'restart') {
+    const catalog = await call('models/catalog');
+    const group = catalog.groups.find(item => item.id === provider);
+    assert.ok(group?.models.some(entry => entry.id === model));
+    assert.equal(catalog.default.provider, provider);
+    assert.equal(catalog.default.model, model);
+    await call('models/initializeDefaultModel');
+    // Mini Apps change a single session without rewriting the user's default.
+    const choose = async id => {
+      const result = await request('/api/ios-host/session-model', { sessionId, model: provider + '/' + id });
+      assert.equal(result.status, 200);
+      assert.deepEqual((await result.json()).selected, { provider, model: id });
+    };
+    await choose('mini-model');
+    assert.deepEqual((await call('models/catalog')).default, catalog.default);
+    await choose(model);
+  }
   if (phase === 'upgrade' || phase === 'rollback') {
     await apply('restore', trashId);
     assert.equal(await listed(deletedId), true);
