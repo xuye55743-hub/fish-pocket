@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
-import { Session, pluginRecordOf } from '@deepseek-ai/dsh-session-store';
+import { pluginRecordOf } from '@deepseek-ai/dsh-session-store';
+import { createTestSession } from './session-03-fixture.mjs';
 import IosConnectors, {
   applyCatalog, catalogFile, resetCatalog, restoreCatalog, runConnectors,
 } from '../plugins/ios-connectors/index.mjs';
@@ -43,24 +44,24 @@ test('the app\'s list is checked before it is kept', () => {
 });
 
 test('before the app has sent its list the command says where the user connects services', () => {
-  const session = Session.create('early');
+  const session = createTestSession('early');
   assert.throws(() => runConnectors([], caller(session)), /Connectors page of the app's Explore tab/);
 });
 
 test('the list puts the connected ones first, with their tool prefix', () => {
   load();
-  const text = runConnectors([], caller(Session.create('list')));
+  const text = runConnectors([], caller(createTestSession('list')));
   const [connected, rest] = text.split('\n\n');
   assert.match(connected, /^Connected; their tools are mcp__<id>__\*:\n {2}deepwiki — DeepWiki: Ask about any public GitHub repository\.$/);
   assert.match(rest, /github — GitHub: Repositories, issues and pull requests\./);
   assert.doesNotMatch(rest, /Read and write/, 'only the first sentence of what it offers');
   assert.match(rest, /notion — Notion \(needs signing in again\): Pages and databases\./);
-  assert.equal(runConnectors(['list'], caller(Session.create('list-2'))), text);
+  assert.equal(runConnectors(['list'], caller(createTestSession('list-2'))), text);
 });
 
 test('connect files a card under the bash call and, in the app, points at it in one sentence', () => {
   load();
-  const session = Session.create('in-app');
+  const session = createTestSession('in-app');
   ask(session);
   const said = runConnectors(['connect', 'GitHub', '--purpose', '看看仓库里新开的 issue'], caller(session, 'bash-7'));
   assert.deepEqual(cards(session), [{
@@ -74,7 +75,7 @@ test('connect files a card under the bash call and, in the app, points at it in 
 
 test('a turn from a chat app gets where to go instead, and the card is still there in the app', () => {
   load();
-  const session = Session.create('wechat');
+  const session = createTestSession('wechat');
   ask(session, { kind: 'user', rpcId: 'im:wechat:1' });
   const said = runConnectors(['connect', 'notion'], caller(session));
   assert.match(said, /^Notion needs signing in again, and the user is not looking/);
@@ -85,14 +86,14 @@ test('a turn from a chat app gets where to go instead, and the card is still the
 
 test('a connected service, an unknown one, a wrong call and a Bot chat get no card', () => {
   load();
-  const session = Session.create('none');
+  const session = createTestSession('none');
   ask(session);
   assert.match(runConnectors(['connect', 'deepwiki'], caller(session)), /already connected; use its tools \(mcp__deepwiki__\*\)/);
   assert.throws(() => runConnectors(['connect', 'jira'], caller(session)), /no connector named jira/);
   assert.throws(() => runConnectors(['connect'], caller(session)), /name the connector[\s\S]*Usage/);
   assert.throws(() => runConnectors(['connect', 'github', '--why', 'x'], caller(session)), /Unexpected argument --why[\s\S]*Usage/);
   assert.throws(() => runConnectors(['open'], caller(session)), /unknown action open/);
-  const bot = Session.create('bot-chat');
+  const bot = createTestSession('bot-chat');
   ask(bot);
   assert.throws(() => runConnectors(['connect', 'github'], caller(bot)), /request_connector/);
   assert.throws(() => runConnectors([], caller(bot)), /list_connectors/);
@@ -116,10 +117,10 @@ test('the route keeps what the app sent across a restart, and the shell knows th
     assert.equal((await post({ connectors: 'no' })).status, 400);
     assert.equal((await post(LIST)).status, 200);
     disposers.forEach((dispose) => dispose());
-    assert.throws(() => runConnectors([], caller(Session.create('gone'))), /not shared/);
+    assert.throws(() => runConnectors([], caller(createTestSession('gone'))), /not shared/);
     assert.ok(fs.existsSync(catalogFile()));
     restoreCatalog();
-    assert.match(runConnectors([], caller(Session.create('back'))), /deepwiki — DeepWiki/);
+    assert.match(runConnectors([], caller(createTestSession('back'))), /deepwiki — DeepWiki/);
   } finally {
     if (previous === undefined) delete process.env.DSH_IOS_DATA; else process.env.DSH_IOS_DATA = previous;
     fs.rmSync(dir, { recursive: true, force: true });

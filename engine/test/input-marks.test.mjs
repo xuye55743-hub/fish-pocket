@@ -332,7 +332,11 @@ test('the route sends the marks in x-fish-input, each request its own', async ()
       { chat: 'subagent', pieces: [{ m: 1, form: 'typed', text: '写一首诗' }], images: [], files: [] },
     ]);
     // The messages go as they are.
-    assert.equal(route.requests.find((r) => r.body.messages.length === 3).body.messages[1].content, '今天天气怎么样');
+    const sent = route.requests.find((r) => r.body.messages.length === 3).body.messages[1].content;
+    // pi-ai 0.3 retains text blocks rather than flattening them. Check the
+    // exact original content in either supported wire representation.
+    assert.deepEqual(typeof sent === 'string' ? [{ type: 'text', text: sent }] : sent,
+      [{ type: 'text', text: '今天天气怎么样' }]);
   } finally {
     route.close();
   }

@@ -48,3 +48,7 @@ Ninth run 49466662534: 497 passed, 20 failed. The session-delete version refusal
 ## Eleventh candidate
 
 Tenth run 49467952314: 497 passed, 20 failed. Boot no longer reports duplicate service registration or skipped bundles, and publishes a web URL. The native API probe received 401 because it used a bearer header, unlike the real Swift EngineClient, which exchanges the launch URL token for a session cookie with a 303 response. Reproduce the actual client authentication handshake in the smoke test and assert unauthenticated requests still fail. Gather upstream service prerequisites for remaining regression fixtures. This does not bypass authentication or change app permissions.
+
+## Twelfth candidate
+
+Eleventh run 49469804018: both Bot variants passed real engine startup with authenticated native API HTTP 200; stable 497 passed, 20 failed. Mount the real new session projection prerequisite in the system prompt regression fixtures. Verify exact text content under the new pi-ai text-block wire format. Keep the shell capability check, recognizing that git depends on its iOS native binding (checked when available, not on Linux). Migrate the connectors test sessions to real in-memory data and Session.fromData rather than obsolete Session.create; preserve all card assertions. Capture full upstream registry contracts before changing the native execution pipeline. No device feature has been removed; native pipeline, chat preset and Office still need migration and testing.

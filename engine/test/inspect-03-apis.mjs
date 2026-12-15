@@ -96,3 +96,21 @@ for(const name of ['dsh-system-prompt','dsh-tools','dsh-session-data-persisted',
  const pattern=/static inject|class SystemPrompt|class ToolsService|class PersistedSessionDataService|static fromData\(|function checkSessionLog\(|function buildSessionHeader\(|class PiAiProviderRegistry|new PiAiProviderRegistry|function renderContextSections\(/;
  for(let i=0;i<lines.length;i++)if(pattern.test(lines[i]))console.log('FIXTURE SOURCE',name,i+1,lines.slice(Math.max(0,i-2),i+16).join('\n').slice(0,5000));
 }
+
+// Exact native registry and prompt assembly APIs; avoid emulating the old
+// executor or using its old 'when' registration option without verification.
+for(const [name,rel] of [
+ ['dsh-tools','lib/types/index.d.ts'],
+ ['dsh-tools','lib/types/native-registry.d.ts'],
+ ['dsh-tools','lib/types/registry.d.ts'],
+ ['dsh-system-prompt','lib/types/index.d.ts'],
+ ['dsh-session-data','lib/types/data-array.d.ts'],
+ ['dsh-session-projection','lib/types/index.d.ts'],
+ ['dsh-tool-fs','lib/types/index.d.ts'],
+ ['dsh-ptc-runtime-node','lib/types/index.d.ts'],
+]) {
+ const file=path.join(root,'@deepseek-ai',name,rel);
+ if(fs.existsSync(file))console.log('FULL CONTRACT',name,rel,fs.readFileSync(file,'utf8').slice(0,45000));
+}
+const scope=path.join(root,'@deepseek-ai');
+console.log('INSTALLED REGISTRY PACKAGES',fs.readdirSync(scope).filter(name=>/registry|tool-fs|office|session-data|time-context|reminder/.test(name)));

@@ -7,6 +7,7 @@ import { parse as parseYaml } from 'yaml';
 import { COMMANDS } from '../runtime/shell.mjs';
 import { FFMPEG_COMMANDS } from '../runtime/ffmpeg/index.mjs';
 import { OPEN_COMMANDS } from '../runtime/open-url.mjs';
+import { gitAvailable } from '../runtime/git/index.mjs';
 
 const text = fs.readFileSync(new URL('../skills/ios-environment/SKILL.md', import.meta.url), 'utf8');
 
@@ -52,8 +53,9 @@ test('every command listed as existing exists', () => {
   assert.ok(listed.length > 80);
   // Shell builtins are not commands of the world.
   const builtin = new Set(['type', 'command']);
-  // FFmpeg and open (the native addon) exist in the app only: a development machine has no binding for them.
-  const appOnly = new Set([...FFMPEG_COMMANDS, ...OPEN_COMMANDS, 'browser', 'device', 'desk-pet']);
+  // FFmpeg, open and git require linked native bindings. Git is verified when
+  // libgit2 is present; Linux CI must not pretend the iOS binding exists.
+  const appOnly = new Set([...FFMPEG_COMMANDS, ...OPEN_COMMANDS, 'browser', 'device', 'desk-pet', ...(!gitAvailable() ? ['git'] : [])]);
   assert.deepEqual(listed.filter((name) => !COMMANDS.has(name) && !builtin.has(name) && !appOnly.has(name)), []);
 });
 
