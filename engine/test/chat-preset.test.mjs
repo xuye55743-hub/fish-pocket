@@ -27,14 +27,16 @@ function composed(t) {
     env: { ...process.env, DSH_HOME: home, DSH_IOS_DOCUMENTS: home },
   });
   assert.equal(run.status, 0, run.stderr);
-  return YAML.parse(run.stdout, { customTags: [{ tag: '!!js', resolve: (source) => source }] });
+  return YAML.parse(run.stdout, { customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (source) => source }] });
 }
 
 const flatten = (rows) => rows.flatMap((row) => (row.group ? [row, ...flatten(row.config)] : [row]));
 
 test('the chat preset is a chatbot', (t) => {
   const rows = composed(t);
-  const declaration = rows.find((row) => row.id === 'preset-chat');
+  const chats = rows.filter((row) => row.id === 'preset-chat' || row.config?.id === 'chat');
+  assert.equal(chats.length, 1, 'one chat preset, with the iOS overrides');
+  const [declaration] = chats;
   assert.ok(declaration, 'preset-chat is in the composed profile');
   assert.equal(declaration.name, '@deepseek-ai/dsh-agent-preset');
   assert.equal(declaration.config.id, 'chat');
@@ -53,7 +55,7 @@ test('the chat preset is a chatbot', (t) => {
   assert.equal(fsTools.config.edit, false);
   assert.notEqual(fsTools.config.read, false);
   assert.notEqual(fsTools.config.readImage, false);
-  assert.notEqual(fsTools.config.applyPatch, true);
+  assert.equal(fsTools.config.applyPatch, false);
 
   for (const row of flatten(plugins)) {
     if (row.group) continue;

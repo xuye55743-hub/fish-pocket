@@ -11,7 +11,7 @@ on:
     branches: [main, release]
     paths-ignore: ["docs/**", "**/*.md"]
   push:
-    branches: [main]
+    branches: [main, dsh-0.3-compat]
     paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
@@ -92,6 +92,15 @@ jobs:
         if: steps.libgit2.outputs.cache-hit != 'true'
         run: scripts/build-libgit2.sh
 
+      - name: Exercise the macOS native bridges for the iOS candidate
+        if: github.ref == 'refs/heads/dsh-0.3-compat'
+        run: |
+          scripts/build-image-addon.sh
+          scripts/build-git-addon.sh
+          cd engine
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test test/git.test.mjs test/root.test.mjs test/sharp.test.mjs test/office-kit-ios.test.mjs test/lan-http.test.mjs
+
       # Only the xcframework; the download, source and build trees stay out.
       - name: Cache FFmpeg
         id: ffmpeg
@@ -119,6 +128,17 @@ jobs:
         run: |
           xcodebuild -project DshIOS.xcodeproj -scheme DshIOS \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData -skipPackagePluginValidation \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            build -quiet
+
+      # Compile only. No signing material or downloadable build on the public fork.
+      - name: Compile for iPhone and iPad (unsigned)
+        if: github.ref == 'refs/heads/dsh-0.3-compat'
+        working-directory: app
+        run: |
+          xcodebuild -project DshIOS.xcodeproj -scheme DshIOS -configuration Release \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData -skipPackagePluginValidation \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
             build -quiet

@@ -1,17 +1,17 @@
 // ctx.officeKit for iOS. The stock service runs LibreOffice Kit, which has no iOS build (ios.patch.yml
-// turns it off), but the presets' tool-office stays registered and comes on whenever a skill named
+// turns it off), but the presets' tool-document stays registered and comes on whenever a skill named
 // `office` loads. DS Bot ships one and tells the model that is how a document the user sent gets read,
-// so without a service every office_render call failed with "The document converter is unavailable."
+// so without a service every document_render call failed with "The document converter is unavailable."
 //
 // What iOS can do without LibreOffice:
 // - PDF: CoreGraphics draws its pages (native/image/pdf.c).
 // - Word, Excel and PowerPoint (doc, docx, xls, xlsx, ppt, pptx): iOS's own document viewer, the one
 //   behind the Files app's preview, opens them in a hidden web view and the app turns that into a PDF
 //   (the `office` native capability, app/DshIOS/Office/OfficeRenderer.swift); its pages are then drawn
-//   like any PDF's. office_render shows them, and office_convert saves that PDF when asked for `pdf`.
+//   like any PDF's. document_render shows them, and document_convert saves that PDF when asked for `pdf`.
 //   The viewer lays a Word file out by itself: page breaks and margins are the document's, but where a
 //   page ends is not always where Word ends it, and headers and footers show once.
-// Everything else fails as `unavailable`, which tool-office turns into "tell the user": OpenDocument
+// Everything else fails as `unavailable`, which tool-document turns into "tell the user": OpenDocument
 // files, conversion to anything but PDF, and recalculation. The stock service also serves the web UI's
 // Office preview over Remote, which stays off as before.
 //
@@ -139,7 +139,7 @@ async function drawPages(addon, data, request, signal, sheets) {
     const label = sheets ? sheets.labels[page - 1] ?? {} : { page };
     images.push({ png, width, height, ...label });
   }
-  return { images, pageCount: sheets ? sheets.count : pageCount, dpi, missingFonts: [] };
+  return { images, renderer: 'ios', pageCount: sheets ? sheets.count : pageCount, dpi, missingFonts: [] };
 }
 
 /**
@@ -313,7 +313,7 @@ export function tableCells(range, sheet) {
 const ownerDirectory = (owner) => `session-${createHash('sha256').update(owner).digest('hex').slice(0, 24)}`;
 
 /**
- * office_convert's files: each in its own directory under its owner's, as the stock service keeps them;
+ * document_convert's files: each in its own directory under its owner's, as the stock service keeps them;
  * deleted after a day, when their Session ends, and (left from an earlier run) at the next start.
  */
 export class OutputFiles {
@@ -452,7 +452,7 @@ export class IosOfficeKit extends Service {
   /**
    * @param addon - the dsh_image addon.
    * @param viewer - the `office.pdf` native capability, or null where there is none (a Mac).
-   * @param outputDirectory - where converted files go; tool-office checks it resolves inside the filesystem.
+   * @param outputDirectory - where converted files go; tool-document checks it resolves inside the filesystem.
    */
   constructor(ctx, addon, viewer = null, outputDirectory = dshHomePath('office-kit', 'outputs')) {
     super(ctx, 'officeKit');
@@ -464,7 +464,7 @@ export class IosOfficeKit extends Service {
     ctx.effect(() => () => this.outputs.dispose());
   }
 
-  /** One document at a time: the engine lives inside the app's memory limit, and office_render may run in parallel. */
+  /** One document at a time: the engine lives inside the app's memory limit, and document_render may run in parallel. */
   queued(work) {
     const run = this.tail.then(work);
     this.tail = run.catch(() => {});
@@ -482,6 +482,9 @@ export class IosOfficeKit extends Service {
    * @param signal - caller cancellation.
    */
   async renderImages(request, signal = new AbortController().signal) {
+    if (request.renderer !== undefined && request.renderer !== 'ios') {
+      throw new OfficeKitError('unavailable', 'Only the iOS document renderer is available. Omit renderer.');
+    }
     if (request.extension === 'pdf') return this.queued(() => renderPdf(this.addon, request, signal));
     const refusal = this.unsupported(request.extension);
     if (refusal) throw new OfficeKitError('unavailable', refusal);
@@ -521,7 +524,7 @@ function systemViewer() {
 export default function OfficeKitIos(ctx) {
   const addon = imageBinding();
   if (addon === null) {
-    ctx.logger.debug('no dsh_image addon; office_render stays unavailable');
+    ctx.logger.debug('no dsh_image addon; document_render stays unavailable');
     return;
   }
   const viewer = systemViewer();

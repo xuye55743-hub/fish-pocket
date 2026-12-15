@@ -16,9 +16,9 @@ cp -R "$src/plugins" "$out/plugins"
 cp -R "$src/shims" "$out/shims"
 cp -R "$src/runtime" "$out/runtime"
 cp -R "$src/skills" "$out/skills"
-[ -f "$src/package-lock.json" ] && cp "$src/package-lock.json" "$out/"
+cp "$src/package-lock.json" "$out/"
 
-(cd "$out" && npm install --omit=dev --os=ios --cpu=arm64 --ignore-scripts --no-audit --no-fund --loglevel=error)
+(cd "$out" && npm ci --omit=dev --os=ios --cpu=arm64 --ignore-scripts --no-audit --no-fund --loglevel=error)
 
 nm="$out/node_modules"
 before=$(du -sk "$nm" | cut -f1)

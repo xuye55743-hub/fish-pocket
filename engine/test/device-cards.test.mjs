@@ -4,11 +4,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
 import { createScope } from '@deepseek-ai/dsh-scope';
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt';
-import ToolsService, { defineTool } from '@deepseek-ai/dsh-tools';
-import * as nativeExecutor from '@deepseek-ai/dsh-tool-executor-native';
+import { mountTools } from './tools-03-fixture.mjs';
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline';
+import { defineTool } from '@deepseek-ai/dsh-tools';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
-import { Session, pluginRecordOf } from '@deepseek-ai/dsh-session-store';
+import { createTestSession } from './session-03-fixture.mjs';
+import { pluginRecordOf } from '@deepseek-ai/dsh-session-store';
 import { DEVICE_RECORD, registerDeviceTools } from '../plugins/ios-native/cli.mjs';
 import { NativeRefusal, refusalCode, refusalKind, refusalOf } from '../plugins/ios-native/binding.mjs';
 import { cardFor, SHOWN } from '../plugins/ios-native/cards.mjs';
@@ -119,7 +120,7 @@ test('a card only for what happened and has something to show', () => {
 });
 
 test('who sees the card: typed in the app, not a chat app, an automation, a subagent', () => {
-  const session = Session.create('seen');
+  const session = createTestSession('seen');
   assert.equal(cardSeen(session), false, 'nobody has asked anything yet');
   ask(session, { kind: 'user' });
   assert.equal(cardSeen(session), true);
@@ -145,9 +146,7 @@ test('who sees the card: typed in the app, not a chat app, an automation, a suba
 
 async function setup(t) {
   const ctx = new Context();
-  await ctx.plugin(SystemPrompt, {});
-  await ctx.plugin(ToolsService, {});
-  await ctx.plugin(nativeExecutor);
+  await mountTools(ctx);
   const agents = new Map();
   ctx.provide('agents');
   ctx.provide('attachments');
@@ -182,13 +181,9 @@ async function setup(t) {
   });
   registerDeviceTools(ctx, [calendar, notify], new Map([['calendar', 'calendar'], ['notify', 'notify']]));
   const call = async (agent, id, name, args) => {
-    const toolSet = await tools.resolve({ agent, modelSelection, signal });
-    try {
-      const batch = await tools.execute({ agent, signal, toolSet, calls: [{ type: 'tool-call', id, name, arguments: JSON.stringify(args) }] });
-      return batch.results[0].result;
-    } finally {
-      toolSet.dispose();
-    }
+    const toolStep = ToolStep.capture(tools, agent);
+    const batch = await tools.execute({ agent, signal, toolStep, calls: [{ type: 'tool-call', id, name, arguments: JSON.stringify(args) }] });
+    return batch.results[0].result;
   };
   return { makeAgent, call, answer: run => { calendarAnswer = run; } };
 }
@@ -196,7 +191,7 @@ async function setup(t) {
 test('a refused device command: the app gets a record, the agent the sentence that fits the turn', async t => {
   const { makeAgent, call, answer } = await setup(t);
   answer(() => { throw refusalOf('calendar', new Error('[refused:off] ' + OFF)); });
-  const session = Session.create('in-app');
+  const session = createTestSession('in-app');
   const agent = makeAgent('in-app', session);
 
   ask(session, { kind: 'user' });
@@ -218,7 +213,7 @@ test('a refused device command: the app gets a record, the agent the sentence th
 
 test('a listed tool is answered the same way, on its own call', async t => {
   const { makeAgent, call } = await setup(t);
-  const session = Session.create('listed');
+  const session = createTestSession('listed');
   const agent = makeAgent('listed', session);
   ask(session, { kind: 'user' });
   const result = await call(agent, 'notify-1', 'notify', {});
@@ -231,7 +226,7 @@ test('a listed tool is answered the same way, on its own call', async t => {
 
 test('a finished write puts its card beside the shell call, and the agent reads what it read before', async t => {
   const { makeAgent, call, answer } = await setup(t);
-  const session = Session.create('done');
+  const session = createTestSession('done');
   const agent = makeAgent('done', session);
   ask(session, { kind: 'user' });
   answer(() => ({ saved: true, id: 'e1', event: { id: 'e1', title: '吃饭', start: 's', end: 'e', allDay: false } }));

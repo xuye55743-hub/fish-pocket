@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
 import { createScope } from '@deepseek-ai/dsh-scope';
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt';
-import ToolsService, { defineTool } from '@deepseek-ai/dsh-tools';
-import * as nativeExecutor from '@deepseek-ai/dsh-tool-executor-native';
+import { mountTools } from './tools-03-fixture.mjs';
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline';
+import { defineTool } from '@deepseek-ai/dsh-tools';
 import { registerDeviceTools, invokeDeviceTool } from '../plugins/ios-native/cli.mjs';
 import { TOOLS } from '../plugins/ios-native/tools.mjs';
 import { withActionCaller } from '../runtime/action-command.mjs';
@@ -21,9 +21,7 @@ const fixture = (name, execute = (_args, { agent }) => agent.id) => defineTool({
 
 async function setup(t) {
   const ctx = new Context();
-  await ctx.plugin(SystemPrompt, {});
-  await ctx.plugin(ToolsService, {});
-  await ctx.plugin(nativeExecutor);
+  await mountTools(ctx);
   const agents = new Map();
   ctx.provide('agents');
   ctx.provide('attachments');
@@ -39,7 +37,7 @@ async function setup(t) {
     return agent;
   };
   const tools = ctx.get('tools');
-  const resolve = agent => tools.resolve({ agent, modelSelection, signal });
+  const resolve = agent => ToolStep.capture(tools, agent);
   const run = (agent, argv) => withActionCaller({ agent, agents, tools, signal }, () => command(argv, { signal }));
   return { ctx, tools, makeAgent, resolve, run };
 }
@@ -92,11 +90,7 @@ test('first and fifth device calls and a restored agent keep the original model 
   for (const name of ['bash', 'mcp__fixture__lookup', 'generate_image']) tools.register(fixture(name));
   const names = ['calendar', 'photos', 'reminders', 'location', 'weather'];
   registerDeviceTools(ctx, names.map(name => fixture(name)));
-  const snapshot = async agent => {
-    const step = await resolve(agent);
-    try { return tools.definitions(agent, step).map(d => [d.name, d.description, d.parameters]); }
-    finally { step.dispose(); }
-  };
+  const snapshot = agent => resolve(agent).declarations.map(d => [d.name, d.description, d.parameters]);
   const original = await snapshot(a);
   assert.deepEqual(original.map(([name]) => name).sort(), ['bash', 'generate_image', 'mcp__fixture__lookup']);
   for (const name of names) {
@@ -133,17 +127,15 @@ test('a foreground bash screenshot returns the approved image on the outer tool 
   });
   tools.register(bash);
   registerDeviceTools(ctx, [browser]);
-  const toolSet = await resolve(agent);
-  const execute = () => tools.execute({ agent, signal, toolSet, calls: [{ type: 'tool-call', id: 'shell', name: 'bash', arguments: '{}' }] });
-  try {
-    const shot = (await execute()).results[0].result;
-    assert.deepEqual(shot.content.find(block => block.type === 'image')?.attachment, image);
-    agent.ctx.on('tools/post-execute', (exec, _result, next) => exec.name === 'bash'
-      ? { kind: 'block', feedback: [{ type: 'text', text: 'blocked' }] } : next());
-    const blocked = (await execute()).results[0].result;
-    assert.equal(blocked.isError, true);
-    assert.deepEqual(blocked.content, [{ type: 'text', text: 'blocked' }]);
-  } finally { toolSet.dispose(); }
+  const toolStep = await resolve(agent);
+  const execute = () => tools.execute({ agent, signal, toolStep, calls: [{ type: 'tool-call', id: 'shell', name: 'bash', arguments: '{}' }] });
+  const shot = (await execute()).results[0].result;
+  assert.deepEqual(shot.content.find(block => block.type === 'image')?.attachment, image);
+  agent.ctx.on('tools/post-execute', (exec, _result, next) => exec.name === 'bash'
+    ? { kind: 'block', feedback: [{ type: 'text', text: 'blocked' }] } : next());
+  const blocked = (await execute()).results[0].result;
+  assert.equal(blocked.isError, true);
+  assert.deepEqual(blocked.content, [{ type: 'text', text: 'blocked' }]);
 });
 
 test('one command line prints a capability help once, however many of its actions it asks about', async t => {
@@ -169,4 +161,21 @@ test('disposing another engine keeps shared static device definitions available'
   assert.match((await second.run(agent, ['--help'])).stdout, /calendar/);
   await plugin.dispose();
   assert.match((await second.run(agent, ['calendar', '--help'])).stdout, /--all-day/);
+});
+
+test('a model cannot call a hidden capability and an aborted command never reaches the device', async t => {
+  const { ctx, tools, makeAgent, resolve } = await setup(t);
+  const agent = makeAgent('cancel');
+  let calls = 0;
+  registerDeviceTools(ctx, [fixture('calendar', () => { calls++; return 'unexpected'; })]);
+  const result = await tools.execute({
+    agent, signal, toolStep: resolve(agent),
+    calls: [{ type: 'tool-call', id: 'direct', name: 'calendar', arguments: '{}' }],
+  });
+  assert.equal(result.results[0].result.isError, true);
+  assert.equal(result.results[0].result.error.info.code, 'UNKNOWN_TOOL');
+  const aborted = await invokeDeviceTool(tools, agent, 'calendar', {}, AbortSignal.abort());
+  assert.equal(aborted.isError, true);
+  assert.equal(calls, 0);
+  assert.equal(tools.get('calendar', agent), undefined);
 });

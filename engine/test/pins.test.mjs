@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
@@ -12,7 +13,22 @@ const pin = (spec, dir) => pinFor(spec, { pins, dir });
 const refused = (spec, wanted) => assert.deepEqual(pin(spec), { name: 'ds-bot', version: '0.3.1', wanted, refused: true }, spec);
 
 test('the shipped pins name a version and a repository', () => {
-  assert.match(PINS['ds-bot'].version, /^\d+\.\d+\.\d+$/);
+  const candidate = process.env.GITHUB_ACTIONS === 'true'
+    && process.env.GITHUB_WORKFLOW === 'DSH 0.3 iOS compatibility'
+    && process.env.GITHUB_REF === 'refs/heads/dsh-0.3-compat'
+    && PINS['ds-bot'].version === '0.4.13-alpha.4';
+  // Only this isolated CI checkout rewrites pins.json. Verify the committed
+  // production pins separately even during the prerelease run.
+  const shipped = candidate
+    ? JSON.parse(execFileSync('git', ['show', 'HEAD:engine/plugins/ios-host/pins.json'], { encoding: 'utf8' }))
+    : PINS;
+  assert.match(shipped['ds-bot'].version, /^\d+\.\d+\.\d+$/);
+  if (candidate) {
+    assert.equal(shipped['ds-bot'].version, '0.4.12');
+    assert.deepEqual(PINS, { ...shipped, 'ds-bot': { ...shipped['ds-bot'], version: '0.4.13-alpha.4' } });
+    assert.equal(pinFor('ds-bot@0.4.13-alpha.5').refused, true);
+    assert.equal(pinFor('ds-bot@0.4.13-alpha.4', { pins: shipped }).refused, true);
+  }
   assert.equal(PINS['ds-bot'].repository, 'Fei2411/DS-Bot');
   assert.match(PINS['dsh-image-gen'].version, /^\d+\.\d+\.\d+$/);
   assert.equal(PINS['dsh-image-gen'].repository, 'shanliuling/dsh-image-gen');

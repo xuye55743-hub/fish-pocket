@@ -931,11 +931,11 @@ const ARRANGED_CALLER = `
   const first = fn === 'exec' || fn === 'execSync' ? JSON.stringify(show) + ' one two' : show;
   const call = (shape) => new Promise((resolve) => {
     const told = {};
-    const tell = () => resolve([shape, told]);
+    const tell = () => { clearTimeout(timer); resolve([shape, told]); };
     const handed = (output) => Object.assign(told, JSON.parse(String(output)), { handed: Buffer.isBuffer(output) ? 'buffer' : typeof output });
     const given = [...shape].map((letter) => ({ A: ['one', 'two'], O: options, C: (error, stdout) => handed(stdout), U: undefined, N: null })[letter]);
-    // A call that never tells its caller how it went is told of as it stands.
-    setTimeout(tell, 4000).unref();
+    // Report a hung shape explicitly, without treating a partial result as completion.
+    const timer = setTimeout(() => { throw new Error(fn + '(' + shape + ') did not complete'); }, 15000).unref();
     if (fn.endsWith('Sync')) {
       const result = cp[fn](first, ...given);
       handed(fn === 'spawnSync' ? result.stdout : result);
@@ -949,7 +949,11 @@ const ARRANGED_CALLER = `
     child.on('message', (message) => Object.assign(told, message));
     child.on('close', () => { if (out && !told.handed) Object.assign(told, JSON.parse(out)); setImmediate(tell); });
   });
-  Promise.all(shapes.map(call)).then((all) => { process.stdout.write('told ' + JSON.stringify(all) + '\\n'); process.exit(0); });
+  (async () => {
+    const all = [];
+    for (let i = 0; i < shapes.length; i += 4) all.push(...await Promise.all(shapes.slice(i, i + 4).map(call)));
+    process.stdout.write('told ' + JSON.stringify(all) + '\\n');
+  })();
 `;
 /** What the caller of `dir` tells of the calls of `fn` that `shapes` name. */
 function arranged(dir, fn, shapes) {
@@ -990,7 +994,13 @@ test('arguments and options that are left out, undefined or null leave what else
   for (const name of ['here', 'there']) fs.mkdirSync(path.join(dir, name));
   fs.writeFileSync(path.join(dir, 'show.js'), ARRANGED_CHILD, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, 'caller.js'), ARRANGED_CALLER);
-  const told = await Promise.all(Object.entries(ARRANGED).map(([fn, shapes]) => arranged(dir, fn, shapes)));
+  // Each case starts a real Node worker inside another worker. Starting all
+  // cases at once can starve their parent timers on a two-core runner.
+  const told = [];
+  const entries = Object.entries(ARRANGED);
+  for (let i = 0; i < entries.length; i += 2) {
+    told.push(...await Promise.all(entries.slice(i, i + 2).map(([fn, shapes]) => arranged(dir, fn, shapes))));
+  }
   const named = (fn, shape) => `${fn}(${['file', ...shape].join(', ')})`;
   assert.deepEqual(
     Object.fromEntries(Object.entries(ARRANGED).flatMap(([fn, shapes], i) => shapes.map((shape) => [named(fn, shape), told[i][shape]]))),

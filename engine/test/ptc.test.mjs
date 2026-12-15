@@ -106,9 +106,10 @@ process.on('beforeExit', () => console.log('bye'));
   }
 });
 
-test('the real PTC bootstrap starts and runs a program', async () => {
+test('the real PTC bootstrap starts and runs a program', async t => {
   const sp = await runtime();
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ptc-run-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bootstrap = require.resolve('@deepseek-ai/dsh-ptc-runtime-node/process');
   // What PTC's start() does: resolve launch.executable, which is process.execPath.
   const executable = await sp.resolveExecutable(process.execPath);
@@ -126,29 +127,46 @@ test('the real PTC bootstrap starts and runs a program', async () => {
       }
     });
 
-    // The bootstrap announces protocol 2 as an event (`t: "q"`, no id); a run
-    // is a request, and its answer comes back as `t: "s"` with the same id.
-    assert.ok(await waitFor(() => (messages.length ? 'yes' : ''), /yes/), h.collected.stderr.readFrom(0).text);
-    const ready = messages.shift();
+    const receive = async match => {
+      assert.ok(await waitFor(() => messages.some(match) ? 'yes' : '', /yes/),
+        JSON.stringify(messages) + h.collected.stderr.readFrom(0).text);
+      return messages.splice(messages.findIndex(match), 1)[0];
+    };
+    const send = message => h.control.write(JSON.stringify(message) + '\n');
+    const run = (i, code, extra = {}) => send({ t: 'q', m: 'run', i, a: [dir, {
+      code, maxOutputBytes: 1 << 20, namespaces: [], programFormat: 'function-body',
+      retainsState: false, disableNodeApi: true, ...extra,
+    }] });
+    const response = async id => {
+      const message = await receive(m => m.t === 's' && m.i === id);
+      assert.equal(message.e, undefined);
+      return message.r;
+    };
+
+    const ready = await receive(() => true);
+    assert.equal(ready.t, 'q');
     assert.equal(ready.m, 'ready');
-    assert.deepEqual(ready.a, [2]);
+    assert.equal(ready.i, undefined);
+    assert.deepEqual(ready.a, [6]);
 
-    h.control.write(JSON.stringify({
-      t: 'q',
-      m: 'run',
-      i: '1',
-      a: [dir, {
-        code: 'return 6 * 7',
-        maxOutputBytes: 1 << 20,
-        namespaces: [],
-        programFormat: 'function-body',
-      }],
-    }) + '\n');
+    run('1', 'return 6 * 7');
+    assert.deepEqual((await response('1')).value, [42]);
+    run('2', 'throw new Error("ptc failure")');
+    const failed = await response('2');
+    assert.equal(failed.error.kind, 'exception');
+    assert.match(failed.error.message, /ptc failure/);
 
-    assert.ok(await waitFor(() => (messages.some((message) => message.i === '1') ? 'yes' : ''), /yes/), h.collected.stderr.readFrom(0).text);
-    const result = messages.find((message) => message.i === '1');
-    assert.equal(result.e, undefined);
-    assert.deepEqual(result.r?.value, [42]);
+    // Cancel while the bootstrap is waiting for a host binding. The request
+    // must settle without publishing a late value or poisoning the next run.
+    run('3', 'await phone.wait({}); return 99', {
+      namespaces: [{ global: 'phone', names: ['wait'] }],
+    });
+    const pending = await receive(m => m.m === 'invoke');
+    assert.deepEqual(pending.a.slice(0, 2), ['phone', 'wait']);
+    send({ t: 'q', m: 'revoke', a: [] });
+    assert.deepEqual(await response('3'), {});
+    run('4', 'return 43');
+    assert.deepEqual((await response('4')).value, [43]);
   } finally {
     h.terminate();
     await h.done;

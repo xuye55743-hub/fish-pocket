@@ -1,4 +1,4 @@
-// office_render on iOS: the presets' tool-office runs against office-kit-ios,
+// document_render on iOS: the presets' tool-document runs against office-kit-ios,
 // which draws PDF pages with CoreGraphics (native/image/pdf.c) in place of the
 // LibreOffice service iOS cannot run, and has iOS's own document viewer turn
 // Word, Excel and PowerPoint files into a PDF first (the `office` native
@@ -14,7 +14,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Context } from '@deepseek-ai/cordis';
-import * as toolOffice from '@deepseek-ai/dsh-tool-office';
+import { installModuleRedirects } from '../runtime/module-redirects.mjs';
+import { mountTools } from './tools-03-fixture.mjs';
+import { createScope } from '@deepseek-ai/dsh-scope';
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline';
 import OfficeKitIos, {
   IosOfficeKit, OutputFiles, documentFacts, parseRange, rangeName, renderPdf, tableCells, workbookSheets, zipText,
 } from '../plugins/office-kit-ios/index.mjs';
@@ -22,6 +25,8 @@ import { imageBinding } from '../shims/dsh-image.mjs';
 
 const require = createRequire(import.meta.url);
 const sharp = require(new URL('../node_modules/sharp/./dist/index.cjs', import.meta.url).pathname);
+installModuleRedirects();
+const toolDocument = await import('@deepseek-ai/dsh-tool-document');
 const addon = imageBinding();
 const skip = addon === null ? 'image addon not built (scripts/build-image-addon.sh)' : false;
 
@@ -102,15 +107,15 @@ test('the stock selection rules: pages outside the document, too many, too large
 });
 
 /**
- * tool-office applied to a stand-in host with the real service, as the presets mount it. Without `viewer` the
+ * tool-document applied to a stand-in host with the real service, as the presets mount it. Without `viewer` the
  * service is the one a build without the native capability gets (a Mac); with it, the app's document viewer.
  */
-async function officeTools(t, { viewer, files: extra = [] } = {}) {
+async function officeTools(t, { viewer, files: extra = [], binding = addon } = {}) {
   const root = new Context();
   const outputs = fs.mkdtempSync(path.join(os.tmpdir(), 'office-kit-ios-'));
   t.after(() => fs.rmSync(outputs, { recursive: true, force: true }));
-  const fork = viewer
-    ? root.plugin(class extends IosOfficeKit { constructor(ctx) { super(ctx, addon, viewer, outputs); } })
+  const fork = viewer || binding !== addon
+    ? root.plugin(class extends IosOfficeKit { constructor(ctx) { super(ctx, binding, viewer, outputs); } })
     : root.plugin(OfficeKitIos);
   t.after(() => fork.dispose());
   await new Promise((resolve) => setImmediate(resolve));
@@ -118,20 +123,19 @@ async function officeTools(t, { viewer, files: extra = [] } = {}) {
   assert.ok(kit, 'office-kit-ios provided no officeKit');
 
   const files = new Map([['/home/dsh/doc.pdf', doc], ['/home/dsh/notes.docx', Buffer.from('PK')], ...extra]);
-  const tools = new Map();
+  await mountTools(root);
+  const agent = { id: 's', session: { id: 's', requestHeader: () => ({ config: { provider: 'fish-pocket', model: 'deepseek-flash' } }) }, options: {} };
+  const scope = createScope(root, agent);
+  agent.ctx = scope.ctx;
+  t.after(() => scope.rawDispose());
   const services = {
-    officeKit: kit,
+    agents: { get: id => id === agent.id ? agent : undefined, list: () => [agent] },
     llm: { resolveModelInfo: async () => ({ inputModalities: ['text', 'image'] }) },
     attachments: {
       imageLimits: { maxImagesPerMessage: 20, maxImagePixels: 8_388_608, maxImageDimension: 8192, maxMessageImageBytes: 32 * 1024 * 1024, maxImageBytes: 8 * 1024 * 1024 },
       saveImages: async (list) => list.map((image, i) => ({ attachmentId: `a${i}`, mediaType: 'image/png', bytes: image.data.byteLength, width: 1, height: 1 })),
       isAttachmentError: () => false,
     },
-  };
-  const ctx = {
-    on() {},
-    get: (name) => services[name],
-    tools: { register: (definition) => tools.set(definition.name, definition) },
     workingDirectory: { ensure: async () => '/home/dsh' },
     fs: {
       resolve: async (path) => ({ displayPath: path }),
@@ -142,27 +146,65 @@ async function officeTools(t, { viewer, files: extra = [] } = {}) {
       processPathFromHostPath: (path) => path,
     },
   };
-  toolOffice.apply(ctx, toolOffice.Config({}));
-  const agent = { session: { id: 's', requestHeader: () => ({ config: { provider: 'fish-pocket', model: 'deepseek-flash' } }) }, options: {} };
+  for (const [name, service] of Object.entries(services)) {
+    root.provide(name);
+    root.set(name, service);
+  }
+  const plugin = await root.plugin(toolDocument, {});
+  t.after(() => plugin.dispose());
+  const tools = root.get('tools');
   const exec = { agent, signal: new AbortController().signal };
-  return { call: (name, args) => tools.get(name).execute(args, exec), outputs };
+  assert.equal(tools.get('document_render', agent), undefined);
+  const load = { agent, name: 'skill', arguments: { name: 'office' } };
+  root.emit('tools/result', load, { isError: true });
+  assert.equal(tools.get('document_render', agent), undefined);
+  root.emit('tools/result', load, { isError: false });
+  assert.ok(tools.get('document_render', agent), 'a successful Office skill load enables document tools');
+  const call = (name, args) => tools.get(name, agent).execute(args, exec);
+  const dispatch = async (name, args) => {
+    const toolStep = ToolStep.capture(tools, agent);
+    const batch = await tools.execute({ ...exec, toolStep, calls: [
+      { type: 'tool-call', id: 'document-1', name, arguments: JSON.stringify(args) },
+    ] });
+    return batch.results[0].result;
+  };
+  return { call, dispatch, outputs };
 }
 
-test('office_render reads a PDF the user sent instead of reporting the converter unavailable', { skip }, async (t) => {
+test('the DSH document pipeline validates iOS rendering, PDF export and unsupported renderers', async t => {
+  // Exercise policy, file reads, the viewer bridge and the real output schemas
+  // even on Linux. Pixel and page geometry checks still use the macOS addon.
+  const binding = { pdfInfo: () => [200, 100], pdfPage: () => Buffer.from('page') };
+  const { dispatch, outputs } = await officeTools(t, { binding, viewer: viewerWriting(doc, { pages: 1 }) });
+  const input = '/home/dsh/notes.docx';
+  const render = await dispatch('document_render', { input });
+  assert.equal(render.isError, false, render.error?.message);
+  assert.equal(render.value.renderer, 'ios');
+  assert.equal(render.value.images[0].attachmentId, 'a0');
+  const pdf = await dispatch('document_convert', { input, format: 'pdf' });
+  assert.equal(pdf.isError, false, pdf.error?.message);
+  assert.ok(pdf.value.file.startsWith(outputs + path.sep));
+  assert.deepEqual(fs.readFileSync(pdf.value.file), doc);
+  const refused = await dispatch('document_render', { input, renderer: 'libreoffice' });
+  assert.equal(refused.isError, true);
+  assert.match(refused.error.message, /renderer/);
+});
+
+test('document_render reads a PDF the user sent instead of reporting the converter unavailable', { skip }, async (t) => {
   const { call } = await officeTools(t);
-  const value = await call('office_render', { input: '/home/dsh/doc.pdf', pages: [1, 2] });
+  const value = await call('document_render', { input: '/home/dsh/doc.pdf', pages: [1, 2] });
   assert.equal(value.operation, 'render');
   assert.equal(value.pageCount, 5);
   assert.equal(value.dpi, 144);
   assert.deepEqual(value.images.map(({ page }) => page), [1, 2]);
 });
 
-test('Office files say plainly that only PDFs render here, with tool-office\'s "tell the user" hint', { skip }, async (t) => {
+test('Office files say plainly that only PDFs render here, with tool-document\'s "tell the user" hint', { skip }, async (t) => {
   const { call } = await officeTools(t);
   const unavailable = /Only PDFs can be rendered on iOS; Word, Excel and PowerPoint files cannot be rendered, converted or recalculated here\. Tell the user/;
-  await assert.rejects(call('office_render', { input: '/home/dsh/notes.docx' }), { message: unavailable });
+  await assert.rejects(call('document_render', { input: '/home/dsh/notes.docx' }), { message: unavailable });
   // Not "converted files are not available when the workspace is on a remote host": the output directory resolves.
-  await assert.rejects(call('office_convert', { input: '/home/dsh/notes.docx', format: 'pdf' }), { message: unavailable });
+  await assert.rejects(call('document_convert', { input: '/home/dsh/notes.docx', format: 'pdf' }), { message: unavailable });
 });
 
 /** A zip of `entries` ({name: text}), stored uncompressed except the ones named in `deflate`. */
@@ -256,7 +298,7 @@ test('Word and PowerPoint pages come from the viewer\'s PDF, with the stock page
     viewer: viewerWriting(doc, { pages: 5 }, calls),
     files: [['/home/dsh/report.docx', docx], ['/home/dsh/deck.pptx', Buffer.from('PK slides')]],
   });
-  const value = await call('office_render', { input: '/home/dsh/report.docx', pages: [2, 4], dpi: 72 });
+  const value = await call('document_render', { input: '/home/dsh/report.docx', pages: [2, 4], dpi: 72 });
   assert.equal(value.pageCount, 5);
   assert.deepEqual(value.images.map(({ page }) => page), [2, 4]);
   assert.equal(value.dpi, 72);
@@ -268,10 +310,10 @@ test('Word and PowerPoint pages come from the viewer\'s PDF, with the stock page
   // The copy the viewer read is gone again.
   assert.equal(fs.existsSync(path.dirname(calls[0].input)), false);
 
-  await call('office_render', { input: '/home/dsh/deck.pptx' });
+  await call('document_render', { input: '/home/dsh/deck.pptx' });
   assert.equal(calls[1].kind, 'presentation');
   assert.equal(calls[1].pageSize, undefined);
-  await assert.rejects(call('office_render', { input: '/home/dsh/deck.pptx', pages: [6] }),
+  await assert.rejects(call('document_render', { input: '/home/dsh/deck.pptx', pages: [6] }),
     { message: /Selected page lies outside the 5-page document/ });
 });
 
@@ -281,7 +323,7 @@ test('worksheets: names, hidden sheets and ranges are checked here, images label
     viewer: viewerWriting(pdf([{}, {}, {}]), { sheets: ['汇总', '明细'], pages: [{ sheet: '汇总' }, { sheet: '明细' }, { sheet: '明细' }] }, calls),
     files: [['/home/dsh/book.xlsx', workbook], ['/home/dsh/old.xls', Buffer.from('xls')]],
   });
-  const all = await call('office_render', { input: '/home/dsh/book.xlsx', dpi: 72 });
+  const all = await call('document_render', { input: '/home/dsh/book.xlsx', dpi: 72 });
   assert.equal(all.pageCount, 2);
   assert.deepEqual(all.images.map(({ sheet, range, page }) => [sheet, range, page]),
     [['汇总', undefined, undefined], ['明细', undefined, undefined], ['明细', undefined, undefined]]);
@@ -289,19 +331,19 @@ test('worksheets: names, hidden sheets and ranges are checked here, images label
   // The viewer is told the limits, so a worksheet over them comes back as several pages that each fit.
   assert.deepEqual(calls[0].tile, { dpi: 72, maxDimension: 8192, maxPixels: 8_388_608 });
 
-  const part = await call('office_render', { input: '/home/dsh/book.xlsx', sheet: '明细', range: 'b1:$f$8' });
+  const part = await call('document_render', { input: '/home/dsh/book.xlsx', sheet: '明细', range: 'b1:$f$8' });
   assert.deepEqual(calls[1].cells, { top: 0, bottom: 5, left: 1, right: 3 });
   assert.equal(calls[1].sheet, '明细');
   assert.deepEqual(part.images.map(({ range }) => range), ['B1:F8', 'B1:F8', 'B1:F8']);
 
-  await assert.rejects(call('office_render', { input: '/home/dsh/book.xlsx', sheet: '明' }), { message: /No worksheet is named "明"/ });
-  await assert.rejects(call('office_render', { input: '/home/dsh/book.xlsx', sheet: 'Q&A' }), { message: /Worksheet "Q&A" is hidden/ });
-  await assert.rejects(call('office_render', { input: '/home/dsh/book.xlsx', sheet: '明细', range: 'A1-B2' }), { message: /A1 rectangle/ });
-  await assert.rejects(call('office_render', { input: '/home/dsh/book.xlsx', sheet: '明细', range: 'D1:E9' }), { message: /hidden/ });
+  await assert.rejects(call('document_render', { input: '/home/dsh/book.xlsx', sheet: '明' }), { message: /No worksheet is named "明"/ });
+  await assert.rejects(call('document_render', { input: '/home/dsh/book.xlsx', sheet: 'Q&A' }), { message: /Worksheet "Q&A" is hidden/ });
+  await assert.rejects(call('document_render', { input: '/home/dsh/book.xlsx', sheet: '明细', range: 'A1-B2' }), { message: /A1 rectangle/ });
+  await assert.rejects(call('document_render', { input: '/home/dsh/book.xlsx', sheet: '明细', range: 'D1:E9' }), { message: /hidden/ });
   assert.equal(calls.length, 2);
 
   // An xls has no list to check against: the viewer's answer stands.
-  await call('office_render', { input: '/home/dsh/old.xls', sheet: 'Sheet1', range: 'A1:B2' });
+  await call('document_render', { input: '/home/dsh/old.xls', sheet: 'Sheet1', range: 'A1:B2' });
   assert.deepEqual(calls[2].cells, { top: 0, bottom: 1, left: 0, right: 1 });
 });
 
@@ -312,7 +354,7 @@ test('one visible worksheet: the viewer shows no name, the workbook\'s list supp
   const { call } = await officeTools(t, {
     viewer: viewerWriting(pdf([{}]), { sheets: [null], pages: [{}] }), files: [['/home/dsh/one.xlsx', single]],
   });
-  const value = await call('office_render', { input: '/home/dsh/one.xlsx' });
+  const value = await call('document_render', { input: '/home/dsh/one.xlsx' });
   assert.equal(value.pageCount, 1);
   assert.deepEqual(value.images.map(({ sheet }) => sheet), ['大表']);
 });
@@ -329,7 +371,7 @@ test('the viewer\'s failures keep their kind: timeout, invalid document', { skip
     viewer: failing('timeout: iOS paused the document viewer while the app was in the background.'),
     files: [['/home/dsh/report.docx', Buffer.from('PK')]],
   });
-  await assert.rejects(call('office_render', { input: '/home/dsh/report.docx' }),
+  await assert.rejects(call('document_render', { input: '/home/dsh/report.docx' }),
     { message: /cannot render "\/home\/dsh\/report.docx": iOS paused the document viewer while the app was in the background\.$/ });
   const kit = Object.assign(Object.create(IosOfficeKit.prototype), { tail: Promise.resolve(), addon, viewer: failing('invalid-document: iOS could not open the file.') });
   await assert.rejects(kit.renderImages({ extension: 'docx', source: source(Buffer.from('PK')), ...limits }), { code: 'invalid-document' });
@@ -338,22 +380,22 @@ test('the viewer\'s failures keep their kind: timeout, invalid document', { skip
     { code: 'failed', message: 'iOS could not draw the document: something odd' });
 });
 
-test('office_convert saves the viewer\'s PDF; other formats, OpenDocument and recalculation stay unavailable', { skip }, async (t) => {
+test('document_convert saves the viewer\'s PDF; other formats, OpenDocument and recalculation stay unavailable', { skip }, async (t) => {
   const { call, outputs } = await officeTools(t, {
     viewer: viewerWriting(doc, { pages: 5 }),
     files: [['/home/dsh/report.docx', Buffer.from('PK')], ['/home/dsh/notes.odt', Buffer.from('PK')], ['/home/dsh/book.xlsx', workbook]],
   });
-  const value = await call('office_convert', { input: '/home/dsh/report.docx', format: 'pdf' });
+  const value = await call('document_convert', { input: '/home/dsh/report.docx', format: 'pdf' });
   assert.equal(value.format, 'pdf');
   assert.equal(value.pageCount, 5);
   assert.equal(value.bytes, doc.byteLength);
   assert.ok(value.file.startsWith(outputs + path.sep) && value.file.endsWith(`${path.sep}report.pdf`));
   assert.deepEqual(fs.readFileSync(value.file), doc);
 
-  await assert.rejects(call('office_convert', { input: '/home/dsh/report.docx', format: 'txt' }),
+  await assert.rejects(call('document_convert', { input: '/home/dsh/report.docx', format: 'txt' }),
     { message: /convert only to pdf; converting to txt needs LibreOffice, which iOS does not have\. Tell the user/ });
-  await assert.rejects(call('office_render', { input: '/home/dsh/notes.odt' }), { message: /OpenDocument files .* cannot be opened on iOS/ });
-  await assert.rejects(call('office_recalculate', { input: '/home/dsh/book.xlsx', format: 'xlsx' }), { message: /cannot be recalculated on iOS/ });
+  await assert.rejects(call('document_render', { input: '/home/dsh/notes.odt' }), { message: /OpenDocument files .* cannot be opened on iOS/ });
+  await assert.rejects(call('document_recalculate', { input: '/home/dsh/book.xlsx', format: 'xlsx' }), { message: /cannot be recalculated on iOS/ });
 });
 
 test('converted files leave with their Session and after their retention', async (t) => {

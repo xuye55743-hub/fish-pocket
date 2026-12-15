@@ -9,6 +9,8 @@
 // a tool it can see would otherwise win: "remind me in 20 minutes" goes to the scheduler's
 // `schedule_create` unless `notify` is in the list beside it. Those stay ordinary tools, always
 // listed, which keeps the list fixed all the same.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline';
 import { randomUUID } from 'node:crypto';
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store';
 import { currentActionCaller, withActionCaller } from '../../runtime/action-command.mjs';
@@ -20,9 +22,11 @@ import { cardSeen } from './turn-source.mjs';
 /** Capabilities listed as ordinary tools rather than behind `device`. */
 export const LISTED = new Set(['notify']);
 
-// A selection belongs to one tools.resolve() lookup, including concurrent calls from the same agent.
-const selected = new WeakMap();
-const devices = new WeakMap(); // Static definitions may be registered by more than one engine.
+// Only a CLI lookup or its own dispatch sees these contributions. The model's
+// ToolStep, other Agents and even a concurrent command never acquire them.
+// Going through ctx.tools preserves each Agent's restrictions and shadowing.
+const lookup = new AsyncLocalStorage();
+const devices = new WeakSet();
 
 /**
  * The app's record of one native call, beside the tool call that ran it: a card for what it
@@ -35,28 +39,26 @@ export const DEVICE_RECORD = 'plugin:ios-native/device';
 export function registerDeviceTools(ctx, definitions, capabilityOf = new Map()) {
   if (!definitions.length) return;
   const { tools } = ctx;
-  const native = new Set(definitions.filter(definition => definition.name !== 'browser').map(definition => definition.name));
+  const native = new Set(definitions.filter(definition => definition.name !== 'browser'));
   ctx.on('tools/execute', async (exec, next) => {
-    if (!exec.agent || !native.has(exec.name)) return next();
+    if (!exec.agent || !native.has(exec.definition)) return next();
     const result = await next();
     return answered(exec, result, capabilityOf.get(exec.name) ?? exec.name);
   });
+  const hidden = new Map();
   for (const definition of definitions) {
     if (LISTED.has(definition.name)) {
       ctx.effect(() => tools.register(definition), 'ios-native ' + definition.name + ' tool');
-      continue;
+    } else {
+      hidden.set(definition.name, definition);
+      devices.add(definition);
     }
-    ctx.effect(() => {
-      const off = tools.register(definition, { when: step => selected.get(step) === definition });
-      devices.set(definition, (devices.get(definition) ?? 0) + 1);
-      return () => {
-        const remaining = devices.get(definition) - 1;
-        if (remaining) devices.set(definition, remaining);
-        else devices.delete(definition);
-        off();
-      };
-    }, 'ios-native ' + definition.name + ' tool');
   }
+  const visible = scope => scope !== undefined && scope === lookup.getStore()?.agent;
+  ctx.effect(() => tools.include({
+    get: (name, scope) => visible(scope) && lookup.getStore().name === name ? hidden.get(name) : undefined,
+    getAll: scope => visible(scope) && lookup.getStore().listing ? [...hidden.values()] : [],
+  }), 'ios-native command capabilities');
 
   const screenshots = new WeakMap();
   ctx.on('tools/execute', async (exec, next) => {
@@ -125,26 +127,26 @@ function record(session, data) {
 }
 
 export function deviceDefinitions(tools, agent) {
-  return tools.definitions(agent).filter(definition => devices.has(definition) && definition.name !== 'browser');
+  return lookup.run({ agent, listing: true }, () => tools.getAll(agent))
+    .filter(definition => devices.has(definition) && definition.name !== 'browser');
 }
 
 export async function invokeDeviceTool(tools, agent, name, args, signal) {
-  const definition = tools.get(name, agent);
-  if (!devices.has(definition)) throw new Error(name + ' is unavailable in this conversation.');
-  const modelSelection = agent.model.current();
-  if (!modelSelection) throw new Error('Select a model for this conversation first.');
-  const step = { agent, modelSelection, signal };
-  selected.set(step, definition);
-  let toolSet;
-  try {
-    toolSet = await tools.resolve(step);
-    if (toolSet.view(agent).get(name) !== definition) throw new Error(name + ' is unavailable in this conversation.');
-    const batch = await tools.execute({ agent, signal, toolSet, calls: [
-      { type: 'tool-call', id: randomUUID(), name, arguments: JSON.stringify(args) },
-    ] });
-    return batch.results[0].result;
-  } finally {
-    toolSet?.dispose();
-    selected.delete(step);
-  }
+  const selection = { agent, name };
+  return lookup.run(selection, async () => {
+    try {
+      const definition = tools.get(name, agent);
+      if (!devices.has(definition)) throw new Error(name + ' is unavailable in this conversation.');
+      if (!agent.model.current()) throw new Error('Select a model for this conversation first.');
+      // Admit only this exact definition. DSH re-resolves it at dispatch and
+      // applies approval, guards, audit, cancellation and post-execution policy.
+      const toolStep = ToolStep.capture({ getAll: () => [definition] }, agent);
+      const batch = await tools.execute({ agent, signal, toolStep, calls: [
+        { type: 'tool-call', id: randomUUID(), name, arguments: JSON.stringify(args) },
+      ] });
+      return batch.results[0].result;
+    } finally {
+      selection.agent = undefined; // A detached callback cannot retain the lookup.
+    }
+  });
 }

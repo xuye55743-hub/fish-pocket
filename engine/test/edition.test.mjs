@@ -39,8 +39,19 @@ test('every mainland model provider is still in the pi-ai catalog, at a mainland
   assert.ok(listed.length > 0);
   for (const id of listed) {
     assert.ok(ids.has(id), `${id} left the pi-ai catalog: update Edition.mainlandModelProviders`);
-    const host = new URL(getBuiltinModels(id)[0].baseUrl).host;
-    assert.match(host, mainland, `${id} now serves from ${host}: check it is still in mainland China`);
+    const models = getBuiltinModels(id);
+    assert.ok(models.length, id);
+    for (const model of models) {
+      const url = new URL(model.baseUrl);
+      assert.equal(url.protocol, 'https:', id);
+      // Qwen Code's China Token Plan endpoint, distinct from QwenCloud.
+      // https://github.com/QwenLM/qwen-code-docs/blob/main/website/content/zh/users/configuration/auth.md
+      if (id === 'qwen-token-plan-cn' || id === 'qwen-token-plan-individual-cn') {
+        assert.equal(url.href, 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1', id);
+      } else {
+        assert.match(url.host, mainland, `${id} now serves from ${url.host}: check it is still in mainland China`);
+      }
+    }
   }
 });
 

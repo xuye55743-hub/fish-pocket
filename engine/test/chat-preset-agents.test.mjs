@@ -49,7 +49,7 @@ function harness({ preset = 'chat', log = [], efforts = ['off', 'high'] } = {}) 
       current: () => [...items].reverse().find((item) => typeof item === 'object') ?? DEFAULT,
       select: (selection) => { calls.selected.push(selection); items.push(selection); },
     },
-    ctx: { tools: { restrict: (filter) => { calls.restrict.push(filter); return () => { calls.lifted++; }; } } },
+    ctx: { get: () => ({ restrict: (filter) => { calls.restrict.push(filter); return () => { calls.lifted++; }; } }) },
   };
   const state = { preset };
   const ctx = {
@@ -57,12 +57,13 @@ function harness({ preset = 'chat', log = [], efforts = ['off', 'high'] } = {}) 
     effect: (fn) => fn(),
     logger: { warn: () => {} },
     tools: {
-      definitions: () => ['web_search', 'read', 'bash', 'notify', 'generate_image', HANDOFF_TOOL].map((name) => ({ name })),
-      register: (definition, options) => { calls.registered.push({ definition, options }); return () => {}; },
+      get: () => undefined,
+      getAll: () => ['web_search', 'read', 'bash', 'notify', 'generate_image', HANDOFF_TOOL].map((name) => ({ name })),
+      include: registry => { calls.registered.push(registry); return () => {}; },
     },
     get: (name) => ({
       agentPresets: { composedPreset: () => state.preset },
-      agents: { get: () => agent },
+      agents: { get: () => agent, list: () => [] },
       sessionController: {
         modelCatalog: async () => ({
           default: { ...DEFAULT },
@@ -91,12 +92,12 @@ test('a new chat Session gets the chat tools and starts with thinking off', asyn
 });
 
 test('the button to carry on in Agent mode is offered on the chat preset only, and ends the turn', async () => {
-  const { calls, agent, state } = harness();
-  const [{ definition, options }] = calls.registered;
-  assert.equal(definition.name, HANDOFF_TOOL);
-  assert.equal(options.when({ agent }), true);
-  state.preset = 'standard';
-  assert.equal(options.when({ agent }), false);
+  const { calls, agent, start, switchTo } = harness();
+  const [registry] = calls.registered;
+  await start();
+  assert.equal(registry.get(HANDOFF_TOOL, agent).name, HANDOFF_TOOL);
+  await switchTo('standard');
+  assert.equal(registry.get(HANDOFF_TOOL, agent), undefined);
 
   let concluded = 0;
   const value = await handoffTool().execute({}, { concludeTurn: () => { concluded++; } });

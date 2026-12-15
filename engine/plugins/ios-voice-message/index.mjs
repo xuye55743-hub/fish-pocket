@@ -41,6 +41,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineTool } from '@deepseek-ai/dsh-tools';
+import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { onCall } from '../ios-call/index.mjs';
 
 export const ROUTE = '/api/ios-voice-message';
@@ -169,8 +170,13 @@ export function allowed(agent, { tools, roster } = {}) {
   if (settings === undefined || !settings.ready || session === undefined) return false;
   if (session.header?.origin === 'subagent') return false;
   const id = session.id;
+  if (!id || (agent.id !== undefined && agent.id !== id)) return false;
   if (settings.groups.has(id)) return false;
-  if (settings.bots.has(id) || botChat(id, roster)) return settings.allowBots;
+  if (botChat(id, roster)) return settings.allowBots;
+  // A previous first part may still be in the app snapshot after a rotation.
+  // It is neither the current private chat nor an ordinary session.
+  if (roster?.botOf?.(id) !== undefined) return false;
+  if (settings.bots.has(id)) return settings.allowBots;
   if (teamSession(agent, tools)) return false;
   return settings.allowSessions;
 }
@@ -187,7 +193,7 @@ export function turnRefusal(session) {
   return undefined;
 }
 
-export function voiceTool(guidance) {
+export function voiceTool(guidance, permitted = allowed) {
   return defineTool({
     name: TOOL,
     description: describe(guidance),
@@ -199,7 +205,8 @@ export function voiceTool(guidance) {
       render: (_args, value) => [{ type: 'text', text: `Voice message sent (${value.characters} characters). Your turn is over.` }],
     },
     execute: async (args, exec) => {
-      const refusal = turnRefusal(exec?.agent?.session);
+      if (!permitted(exec?.agent)) throw new Error(TOOL + ': voice messages are disabled in this conversation.');
+      const refusal = turnRefusal(exec.agent.session);
       if (refusal !== undefined) throw new Error(`${TOOL}: ${refusal}`);
       const text = args.text.trim();
       if (!text) throw new Error(`${TOOL}: \`text\` is empty`);
@@ -218,22 +225,45 @@ const json = (value, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
 export default class IosVoiceMessage {
-  static inject = ['connection', 'tools'];
+  static inject = ['connection', 'tools', 'agents'];
 
   constructor(ctx) {
-    // The description carries the user's rule, so a new rule registers the tool again.
+    // DSH 0.3 snapshots the declarations before agent/pre-step. Populate
+    // them on creation and again when DS Bot has assigned the new part.
+    const registry = new AgentToolRegistry();
+    const permitted = agent => {
+      if (!agent || ctx.agents.get(agent.id) !== agent) return false;
+      try {
+        return allowed(agent, { tools: ctx.tools, roster: ctx.get('dsBotRoster') });
+      } catch (error) {
+        // A root can be absent briefly while an Agent changes preset.
+        if (error.code === 'TOOL_REGISTRY_UNAVAILABLE') return false;
+        throw error;
+      }
+    };
+    const refresh = agent => registry.set(agent, permitted(agent) ? [TOOL] : []);
+    const refreshAll = () => { for (const agent of ctx.agents.list()) refresh(agent); };
     let registered;
     let disposeTool;
-    const install = (guidance) => {
-      if (registered === guidance) return;
-      disposeTool?.();
-      registered = guidance;
-      disposeTool = ctx.tools.register(voiceTool(guidance), {
-        when: ({ agent }) => allowed(agent, { tools: ctx.tools, roster: ctx.get('dsBotRoster') }),
-      });
+    const install = guidance => {
+      if (registered !== guidance) {
+        disposeTool?.();
+        disposeTool = registry.register(voiceTool(guidance, permitted));
+        registered = guidance;
+      }
+      refreshAll();
     };
     restoreSettings();
     install(settings?.guidance ?? '');
+    ctx.effect(() => ctx.tools.include(registry), 'ios-voice-message: scoped registry');
+    ctx.on('agent/created', ({ agent }) => refresh(agent));
+    ctx.on('agent/status', ({ agent, status }) => { if (status === 'running') refresh(agent); });
+    ctx.on('session/event', (session, event) => {
+      if (event.type !== 'agent-preset/selected' && event.type !== 'turn/start') return;
+      const agent = ctx.agents.get(session.id);
+      if (agent?.session === session) refresh(agent);
+    });
+    ctx.on('tools/change', refreshAll);
 
     ctx.effect(() => ctx.connection.fetch.register({
       path: `${ROUTE}/settings`,

@@ -26,6 +26,7 @@
 // the whole conversation (a Session's preset is fixed once it starts).
 
 import { defineTool } from '@deepseek-ai/dsh-tools';
+import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { chooseSelection } from './session-model.mjs';
 
 export const PRESET = 'chat';
@@ -88,16 +89,23 @@ export function untouched(session, { noPick = false } = {}) {
 export function installChatPreset(ctx) {
   /** Agent → lifts its restriction. */
   const restricted = new WeakMap();
+  const handoff = new AgentToolRegistry();
+  handoff.register(handoffTool());
+  ctx.effect(() => ctx.tools.include(handoff), 'chat preset: open in Agent');
 
   const presetOf = (agent) => ctx.get('agentPresets')?.composedPreset?.(agent.ctx);
 
   const restrict = (agent) => {
     if (restricted.has(agent)) return;
-    const visible = ctx.tools.definitions(agent).map((definition) => definition.name);
+    const tools = agent.ctx.get('tools');
+    const visible = ctx.tools.getAll(agent).map(definition => definition.name);
+    // Voice eligibility is per Agent and may arrive after this listener.
+    if (ctx.tools.get('send_voice_message')) visible.push('send_voice_message');
     try {
-      restricted.set(agent, agent.ctx.tools.restrict({ allow: allowedTools(visible) }));
+      restricted.set(agent, tools.restrict({ allow: allowedTools(visible) }));
     } catch (error) {
-      ctx.logger.warn('chat preset: tools of %s not narrowed: %s', agent.id, error?.message ?? error);
+      restricted.set(agent, tools.restrict({ allow: [] }));
+      ctx.logger.warn('chat preset: all inherited tools blocked for %s: %s', agent.id, error?.message ?? error);
     }
   };
 
@@ -150,7 +158,9 @@ export function installChatPreset(ctx) {
 
   const settle = async (agent, { switched }) => {
     if (agent?.ctx === undefined) return;
-    if (presetOf(agent) === PRESET) {
+    const chat = presetOf(agent) === PRESET;
+    handoff.set(agent, chat ? [HANDOFF_TOOL] : []);
+    if (chat) {
       restrict(agent);
       await thinkingOff(agent, switched);
     } else {
@@ -160,10 +170,7 @@ export function installChatPreset(ctx) {
     }
   };
 
-  ctx.effect(() => ctx.tools.register(handoffTool(), {
-    when: ({ agent }) => agent?.ctx !== undefined && presetOf(agent) === PRESET,
-  }), 'chat preset: open in Agent');
-
+  for (const agent of ctx.get('agents').list()) void settle(agent, { switched: false });
   ctx.on('agent/created', ({ agent }) => settle(agent, { switched: false }));
   ctx.on('session/event', (session, event) => {
     if (event?.type !== 'agent-preset/selected') return;

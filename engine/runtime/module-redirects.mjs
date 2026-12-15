@@ -55,6 +55,17 @@ export function installModuleRedirects() {
     load(url, context, nextLoad) {
       const loaded = nextLoad(url, context);
       if (loaded.source == null) return loaded;
+      // DSH validates both the requested and the reported renderer against
+      // the same closed desktop enum. Advertise the actual iOS backend only.
+      if (url.endsWith('/@deepseek-ai/dsh-tool-document/lib/index.js')) {
+        const original = Buffer.from(loaded.source).toString('utf8');
+        const desktop = 'const RENDERERS = ["libreoffice", "poppler"];';
+        if (!original.includes(desktop)) throw new Error('Review the DSH document renderer schema for iOS');
+        const source = original.replace(desktop, 'const RENDERERS = ["ios"];')
+          .replace('Rendering backend; omit to use the first available for this file type. poppler renders pdf only.',
+            'Uses the iOS document viewer and CoreGraphics. Omit this option.');
+        return { ...loaded, source };
+      }
       const source = patchSource(url, loaded.source);
       return source === loaded.source ? loaded : { ...loaded, source };
     },

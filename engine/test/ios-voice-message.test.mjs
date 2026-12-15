@@ -6,8 +6,9 @@ import { createRequire } from 'node:module';
 import { afterEach, test } from 'node:test';
 import { Context } from '@deepseek-ai/cordis';
 import { createScope } from '@deepseek-ai/dsh-scope';
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt';
-import ToolsService, { defineTool } from '@deepseek-ai/dsh-tools';
+import { mountTools } from './tools-03-fixture.mjs';
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline';
+import { defineTool } from '@deepseek-ai/dsh-tools';
 import { setCall } from '../plugins/ios-call/index.mjs';
 import IosVoiceMessage, {
   DEFAULT_GUIDANCE, MAX_CHARACTERS, TEAM_TOOLS, TOOL, allowed, applySettings, botChat, describe, fromIm, resetSettings, settingsFile,
@@ -17,24 +18,28 @@ import IosVoiceMessage, {
 /** A context that keeps the route and the tool registrations the plugin makes. */
 function fakeContext() {
   const routes = new Map();
-  const tools = [];
   const disposers = [];
+  const agents = new Map();
+  const agent = id => {
+    if (!agents.has(id)) agents.set(id, { id, session: session(id) });
+    return agents.get(id);
+  };
+  agent('bot');
+  let registry;
   const ctx = {
+    on() {},
     effect: (run) => { const dispose = run(); if (typeof dispose === 'function') disposers.push(dispose); },
     get: () => undefined,
+    agents,
     connection: { fetch: { register: (route) => { routes.set(route.path, route); return () => routes.delete(route.path); } } },
-    tools: {
-      register: (definition, options) => {
-        const entry = { definition, options, live: true };
-        tools.push(entry);
-        return () => { entry.live = false; };
-      },
-    },
+    tools: { include: source => { registry = source; return () => { registry = undefined; }; } },
   };
+  agents.list = () => [...agents.values()];
   new IosVoiceMessage(ctx);
   return {
-    routes,
-    live: () => tools.filter((entry) => entry.live),
+    routes, agent,
+    live: () => registry.getAll().map(definition => ({ definition })),
+    offered: id => registry.get(TOOL, agent(id)),
     dispose: () => disposers.forEach((d) => d()),
   };
 }
@@ -142,7 +147,11 @@ test('ds-bot still answers who a Session belongs to: its roster, and tools it ad
     'dsBotRoster changed: find how to ask ds-bot for a Bot\'s current part now');
   assert.match(store, /const chatOf = botId => sessionIdOf\(botOf\(botId\)\?\.sessionId\) \?\? botId/,
     'a Bot\'s current part is kept differently now: check botChat still finds a fresh part');
-  assert.match(read('roster.js'), /id = await createSession\([^)]*\)[\s\S]{0,200}state\.bots\[id\] = \{\s*id,/,
+  // The folder privacy recheck between allocation and insertion can grow.
+  // Check the data flow instead of the length of its explanatory comment.
+  const creation = read('roster.js').split('id = await createSession(cleanName,')[1]?.split('state.bots[id] = {')[0];
+  assert.ok(creation && !/\bid\s*=(?!=)/.test(creation), 'the allocated session id must not be reassigned');
+  assert.match(read('roster.js'), /state\.bots\[id\] = \{\s*id,/,
     'a Bot\'s id is no longer its first part\'s: check botChat for a new Bot');
   const tools = read('tools.js');
   assert.match(tools, /rt\.teamTools\.push\(defineTool\(\{\s*name: 'list_bots'/, 'list_bots is no longer one of ds-bot\'s team tools');
@@ -192,11 +201,12 @@ test('the route takes the settings and re-registers the tool when the rule chang
   const [tool] = plugin.live();
   assert.equal(tool.definition.name, TOOL);
   assert.match(tool.definition.description, /只在用户要求时发。$/);
-  assert.equal(await tool.options.when({ agent: { session: session('bot') } }), true);
+  assert.equal(plugin.offered('bot'), tool.definition);
 
   await post(plugin.routes, { ...base, guidance: '只在用户要求时发。', allowBots: false });
   assert.equal(plugin.live().length, 1, 'same rule: the registration stays');
-  assert.equal(await tool.options.when({ agent: { session: session('bot') } }), false);
+  assert.equal(plugin.offered('bot'), undefined);
+  await assert.rejects(tool.definition.execute({ text: 'hello' }, { agent: plugin.agent('bot') }), /disabled/);
 });
 
 const teamTool = (name) => defineTool({
@@ -210,16 +220,17 @@ const teamTool = (name) => defineTool({
  */
 async function engine(t, parts) {
   const ctx = new Context();
-  await ctx.plugin(SystemPrompt, {});
-  await ctx.plugin(ToolsService, {});
+  await mountTools(ctx);
   ctx.provide('connection');
   ctx.set('connection', { fetch: { register: () => () => {} } });
   ctx.provide('dsBotRoster');
   ctx.set('dsBotRoster', roster(parts));
-  await ctx.plugin(IosVoiceMessage);
+  const agents = new Map();
+  ctx.provide('agents');
+  ctx.set('agents', { get: id => agents.get(id), list: () => [...agents.values()] });
+  const plugin = await ctx.plugin(IosVoiceMessage);
+  t.after(() => plugin.dispose());
   const tools = ctx.get('tools');
-  const modelSelection = { provider: 'local', model: 'fixture' };
-  const signal = new AbortController().signal;
   const agent = (id, team = []) => {
     const made = { id, session: { id, header: {} } };
     const scope = createScope(ctx, made);
@@ -227,23 +238,19 @@ async function engine(t, parts) {
     t.after(() => scope.rawDispose());
     // As ds-bot does: into the Session's own scope, never engine-wide.
     for (const name of team) made.ctx.get('tools').register(teamTool(name));
+    agents.set(id, made);
+    ctx.emit('agent/created', { agent: made });
     return made;
   };
   /** Whether the tool is in this agent's next request. */
-  const offered = async (target) => {
-    const step = await tools.resolve({ agent: target, modelSelection, signal });
-    try {
-      return tools.definitions(target, step).some((definition) => definition.name === TOOL);
-    } finally {
-      step.dispose();
-    }
-  };
+  const offered = target => ToolStep.capture(tools, target).declarations.some(d => d.name === TOOL);
   return { agent, offered };
 }
 
 test('in the engine, a fresh part\'s first request already has the tool list the rest will have', async (t) => {
   const { agent, offered } = await engine(t, { bot: 'bot-2', 'new-bot': 'new-bot' });
   applySettings({ ...base, botIds: ['bot'] });
+  assert.equal(await offered(agent('bot', ['list_bots'])), false, 'a stale first part');
   assert.equal(await offered(agent('bot-2', ['list_bots'])), true, 'the Bot\'s fresh part');
   assert.equal(await offered(agent('new-bot', ['list_bots'])), true, 'a new Bot');
   assert.equal(await offered(agent('s1')), false, 'ordinary sessions are off by default');
@@ -268,11 +275,13 @@ test('sending ends the turn; empty or overlong text is refused', async () => {
   dispose = plugin.dispose;
   const { definition } = plugin.live()[0];
   let concluded = false;
-  const value = await definition.execute({ text: ' 你好呀 ' }, { concludeTurn: () => { concluded = true; } });
+  await post(plugin.routes, base);
+  const exec = { agent: plugin.agent('bot') };
+  const value = await definition.execute({ text: ' 你好呀 ' }, { ...exec, concludeTurn: () => { concluded = true; } });
   assert.deepEqual(value, { sent: true, characters: 3 });
   assert.equal(concluded, true);
-  await assert.rejects(definition.execute({ text: '  ' }, {}), /empty/);
-  await assert.rejects(definition.execute({ text: '啊'.repeat(MAX_CHARACTERS + 1) }, {}), /too long/);
+  await assert.rejects(definition.execute({ text: '  ' }, exec), /empty/);
+  await assert.rejects(definition.execute({ text: '啊'.repeat(MAX_CHARACTERS + 1) }, exec), /too long/);
 });
 
 test('a call or an IM turn refuses the send without ending the turn', async () => {
@@ -280,7 +289,12 @@ test('a call or an IM turn refuses the send without ending the turn', async () =
   dispose = plugin.dispose;
   const { definition } = plugin.live()[0];
   let concluded = false;
-  const exec = (target) => ({ agent: { session: target }, concludeTurn: () => { concluded = true; } });
+  await post(plugin.routes, { ...base, allowSessions: true });
+  const exec = target => {
+    const agent = plugin.agent(target.id);
+    agent.session = target;
+    return { agent, concludeTurn: () => { concluded = true; } };
+  };
   setCall('s9', true);
   try {
     await assert.rejects(definition.execute({ text: '你好' }, exec(session('s9'))), /voice call/);

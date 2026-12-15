@@ -5,10 +5,26 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const engine = fileURLToPath(new URL('../', import.meta.url));
+import { createRequire } from 'node:module';
+import { checkNative } from './native-03-checks.mjs';
+const bundled = process.argv.includes('--bundle');
+const market = process.argv.includes('--market');
+const engine = fileURLToPath(new URL(bundled ? '../../app/build/nodejs-project/' : '../', import.meta.url));
 const dir = await fs.mkdtemp(path.join(os.tmpdir(),'dsh-03-smoke-'));
 const env={...process.env,DSH_IOS_DATA:dir,DSH_IOS_PORT:'0',DSH_IOS_DEBUG:'0'};
 delete env.DSH_IOS_HOME;
+if (bundled) {
+  // A desktop Node asks for its own platform package. Give the unmodified
+  // loader the actual bundled iOS JS binding under that alias, outside the
+  // bundle. This exercises pruning and the shim, not the iOS native ABI.
+  const require = createRequire(path.join(engine, 'package.json'));
+  const { platformPackageSuffix } = require('node-addon-native-custom-loader');
+  const shim = path.dirname(require.resolve('node-addon-require-builtin-ios-arm64'));
+  env.NODE_PATH = path.join(dir, 'binding');
+  await fs.mkdir(env.NODE_PATH);
+  await fs.symlink(shim, path.join(env.NODE_PATH, 'node-addon-require-builtin-' + platformPackageSuffix()), 'dir');
+  console.log('Testing assembled JS bundle using iOS binding alias on', process.platform);
+}
 const child = spawn(process.execPath,[path.join(engine,'main.mjs')],{cwd:engine,env,stdio:['ignore','pipe','pipe']});
 let output='';
 for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>{output=(output+chunk).slice(-50000);});
@@ -39,6 +55,7 @@ try {
           const unauthenticated=await fetch(endpoint,{signal:AbortSignal.timeout(5000)});
           if(unauthenticated.status!==401&&unauthenticated.status!==403)throw Error('Native endpoint accepted unauthenticated request');
           console.log('Real engine native API startup passed:',response.status);
+          await checkNative({ url, cookie, dir, engine, market });
           served=true;break;
         }
       }

@@ -5,7 +5,7 @@ Based on Fish Pocket by imsai-sh: https://github.com/imsai-sh/fish-pocket . For 
 - Target DSH 0.3.0-rc.2, matching Desktop NEXT 2.0.28.
 - Updated existing Harness dependency pins; three old override names not listed in the matching NEXT runtime are removed provisionally. The version audit rejects mixed 0.2/0.3 dependency graphs.
 - Keep original native iOS runtime, SwiftUI, voice, speech, iCTRL, Python, filesystem and permission implementations unchanged pending compatibility tests.
-- CI resolves a fresh lockfile, runs the original engine tests including overlay profile tests, and attempts the original iOS bundle assembly. The checked-in lockfile is still the baseline until successful dependency resolution can be retrieved and reviewed.
+- The committed lockfile pins the DS Bot 0.4.12 dependency graph from run 49476795648. Use `npm ci --ignore-scripts --no-audit --no-fund` in engine. The 0.4.13-alpha.4 matrix entry updates only the disposable checkout.
 - Community plugin metadata is checked separately. dshmarket and Agent Bridge are NOT automatically installed or enabled; native desktop Computer Use cannot replace iCTRL. New frontend features, Office migration, plugin lifecycle and rollback need separate implementation and tests.
 - No IPA is published by this workflow; a private build destination and Xcode 27+ are needed for a personal modified build. Do not treat an engine test as device validation.
 
@@ -56,3 +56,14 @@ Eleventh run 49469804018: both Bot variants passed real engine startup with auth
 ## Thirteenth candidate (2026-12-15)
 
 Run 49470971532: stable 505 passed, 12 failed, 30 other tests; both engine startup smoke tests and community metadata checks passed. Prompt fixtures still have no active systemPrompt service after mounting the projection registry alone. Mount the actual session data service as well, and assert the service is present before exercising the unchanged prompt assertions. Inspect the replacement native registry, office skill and preset packages before migrating production execution. This candidate does not claim the remaining native, Office, PTC or preset failures are fixed. No security gates or tests removed.
+
+
+## Fourteenth candidate (2026-12-15)
+
+Run 49476795648 had nine stable failures. DSH now supplies its own chat preset, so replace its configuration in place. Keep the two read tools and explicitly disable write, edit and patch. The native CLI now uses scoped lookup and ToolStep declarations. Voice and chat handoff use AgentToolRegistry. The initial Bot id still comes from createSession after the folder recheck. Only the two China Qwen Token Plan providers accept the exact China endpoint documented by [Qwen Code](https://github.com/QwenLM/qwen-code-docs/blob/main/website/content/zh/users/configuration/auth.md).
+
+The document tools use the DSH 0.3 skill activation and file authorization path with the iOS renderer in both input and output schemas. The real PTC worker exercises protocol 6, error responses, revocation and a subsequent run. Bound worker fan-out in the child-process argument matrix without dropping any call shape.
+
+Node 24.24.0 on Linux passed 532 of 573 tests, with zero failures. Of the 41 skipped, 34 need the image addon (including 10 Office cases previously blocked at import), five need libgit2, one needs Darwin and one needs nas.localhost resolution. Check the macOS job separately. The desktop bundle smoke test aliases the desktop binding name to the included iOS JS shim outside the assembled directory. It does not test the iOS ABI. The isolated market test installs dshmarket 1.88.2 into a throwaway profile, enables it through pluginManager, checks the version from its HTTP endpoint and disables it again. Agent Bridge 1.1.0 still excludes DSH 0.3.
+
+Signing, installation, on-device rendering and the old-to-new app upgrade and rollback remain independent acceptance checks. No modified app is distributed from the public repository.
