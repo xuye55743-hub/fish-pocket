@@ -44,6 +44,11 @@ async function mount(api, credentials, seen = {}, data = undefined, bundle = BUN
   let adapter;
   ctx.provide('llm');
   ctx.provide('credentials');
+  // Simulate the stock model-provider service already registered on boot.
+  // The independent Fish Pocket adapter must not replace it.
+  const stockRegistry = Object.freeze({ fixture: 'stock providers' });
+  ctx.provide('piAiProviders');
+  ctx.set('piAiProviders', stockRegistry);
   ctx.set('llm', {
     registerAdapter(routes, registered) {
       assert.deepEqual(routes, ['fish-pocket']);
@@ -68,6 +73,7 @@ async function mount(api, credentials, seen = {}, data = undefined, bundle = BUN
   setEnv('DSH_IOS_DATA', savedData);
   setEnv('FISH_POCKET_CLIENT_BUNDLE', savedBundle);
   assert.ok(adapter, 'route registered');
+  assert.equal(ctx.get('piAiProviders'), stockRegistry, 'stock provider registry untouched');
   return adapter;
 }
 

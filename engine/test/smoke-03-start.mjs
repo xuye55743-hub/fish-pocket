@@ -16,6 +16,7 @@ let exited=false;
 const done=new Promise(resolve=>child.once('exit',(code,signal)=>{exited=true;resolve({code,signal});}));
 const stopAt=Date.now()+90000;
 let served=false;
+let lastProbe='web-url not published';
 const redact=text=>text.replace(/token=[^\s&]+/g,'token=…');
 try {
   while(Date.now()<stopAt&&!exited) {
@@ -23,13 +24,20 @@ try {
     if(published){
       const url=new URL(published.trim());
       if(url.protocol!=='http:'||url.hostname!=='127.0.0.1')throw Error('unexpected startup URL');
-      const response=await fetch(url,{signal:AbortSignal.timeout(5000)}).catch(()=>null);
-      if(response?.ok){console.log('Real engine HTTP startup passed:',response.status);served=true;break;}
+      // The native client calls JSON endpoints with the token, not the
+      // optional web frontend (whose static assets may be absent in CI).
+      const token=url.searchParams.get('token');
+      if(!token)throw Error('Engine startup URL has no access token');
+      const endpoint=new URL('/api/ios-speech/status',url);
+      const response=await fetch(endpoint,{headers:{authorization:'Bearer '+token,accept:'application/json'},signal:AbortSignal.timeout(5000)}).catch(()=>null);
+      const status=await response?.json().catch(()=>null);
+      lastProbe=response ? 'speech status HTTP '+response.status : 'HTTP connection failed';
+      if(response?.ok&&typeof status?.ready==='boolean'){console.log('Real engine native API startup passed:',response.status);served=true;break;}
     }
     if(/not restarting until the app asks/.test(output))break;
     await new Promise(resolve=>setTimeout(resolve,1000));
   }
-  if(!served)throw Error('Engine did not serve a successful HTTP response: '+redact(output.slice(-12000)));
+  if(!served)throw Error('Engine did not serve a successful native API response ('+lastProbe+'): '+redact(output.slice(-12000)));
   // Serving HTTP is necessary but insufficient: do not accept a partially
   // activated profile, an incompatible builtin, or a crashed worker.
   const log=await fs.readFile(path.join(dir,'engine.log'),'utf8').catch(()=>output);

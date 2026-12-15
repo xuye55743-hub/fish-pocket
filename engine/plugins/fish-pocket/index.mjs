@@ -220,9 +220,24 @@ function routeOnly(ctx, wrap, headers) {
     registerConfigurableProviders: () => ({ replace() {}, dispose() {} }),
     registerModelDiscovery: () => () => {},
   };
+  // pi-ai 0.3 registers a provider registry as a Cordis service. This
+  // independent adapter must not register or read the stock registry.
+  const privateService = 'fishPocketPiAiProviders';
+  const localName = name => name === 'piAiProviders' ? privateService : name;
+  const reflection = ctx.reflect;
+  const isolatedReflection = new Proxy(reflection, {
+    get(target, key) {
+      if (key === 'provide') return (name, ...args) => target.provide(localName(name), ...args);
+      if (key === 'get') return (name, ...args) => target.get(localName(name), ...args);
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
   const overrides = {
     llm,
-    get: (service) => service === 'llm' ? llm : ctx.get(service),
+    reflect: isolatedReflection,
+    get: (service) => service === 'llm' ? llm : ctx.get(localName(service)),
+    provide: (name, ...args) => ctx.provide(localName(name), ...args),
     waterfall: (event, ...args) => {
       const result = ctx.waterfall(event, ...args);
       return event === 'llm-pi-ai/request-headers' ? headers(result) : result;
@@ -235,7 +250,7 @@ function routeOnly(ctx, wrap, headers) {
   return new Proxy(ctx, {
     get(target, key) {
       if (Object.hasOwn(overrides, key)) return overrides[key];
-      const value = Reflect.get(target, key, target);
+      const value = Reflect.get(target, localName(key), target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
