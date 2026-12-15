@@ -44,7 +44,12 @@ jobs:
       - name: Inspect new session, plugin and connector APIs
         working-directory: engine
         run: node test/inspect-03-apis.mjs
+      - name: Real engine startup smoke test
+        id: smoke
+        working-directory: engine
+        run: node test/smoke-03-start.mjs
       - name: Run original iOS engine tests
+        if: ${{ !cancelled() && (steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure') }}
         working-directory: engine
         run: npm test
       - name: Validate actual iOS bundle assembly

@@ -11,12 +11,11 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { Context } from '@deepseek-ai/cordis';
-import { entryListSchema } from '@deepseek-ai/cordis-plugin-include';
+import YAML from 'yaml';
 import * as FishPocket from '../plugins/fish-pocket/index.mjs';
 
 const require = createRequire(import.meta.url);
-const yaml = require(require.resolve('js-yaml', { paths: [require.resolve('@deepseek-ai/cordis-plugin-include')] }));
-const overlay = yaml.load(fs.readFileSync(fileURLToPath(new URL('../ios.patch.yml', import.meta.url)), 'utf8'), { schema: entryListSchema });
+const overlay = YAML.parse(fs.readFileSync(fileURLToPath(new URL('../ios.patch.yml', import.meta.url)), 'utf8'), { customTags: [{ tag: '!!js', resolve: (source) => source }] });
 const KEY = `fpk_${'a'.repeat(43)}`;
 const REF = 'FISH_POCKET_RUNTIME_KEY';
 

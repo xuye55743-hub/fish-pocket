@@ -28,3 +28,7 @@ Run 49463743716 verified that appendPluginRecord, pluginRecordOf and Session mov
 ## Fifth CI findings
 
 Run 49464000884 stable Bot: 531 tests, 478 passed, 23 failed; 30 other results. The production session import migration removed cascading import errors, and the LAN gateway integration test now passes. The fail-closed warning test still pointed to the removed old patch site: update its fixture to the actual patch list, retaining the same assertions. Remaining work includes session construction, obsolete native executor and Office modules, runtime context, PTC, Bot IDs and the Cordis schema API. Gather exact replacement declarations before changing these integrations. No release or IPA yet.
+
+## Seventh candidate
+
+Run 49464595338: 479 passed and 22 failed. Update the model-route regression fixture to parse the unchanged overlay with the YAML library and its explicit JS tag handler, rather than import the removed Cordis schema. This restores the full route test suite, not a substitute assertion. Add a real engine boot smoke check in a clean temporary profile with no user credentials and a local HTTP response requirement; continue the existing regression tests even if startup fails, while keeping the overall job failed. Correct the declarations inspection path to lib/types and collect the exact session factory, configuration and prompt interfaces for remaining migrations. No release is ready.

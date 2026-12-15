@@ -54,3 +54,20 @@ for(const name of ['dsh-session-store','dsh-session-data','dsh-session-data-pers
     for(const {line,i} of hits.slice(0,35)) console.log('API',name,file,i+1,line.slice(0,500));
   }
 }
+
+// New packages put declarations in lib/types, not directly under lib.
+for(const name of ['dsh-session-store','dsh-session-data','dsh-session','dsh-system-prompt','dsh-tools','dsh-tool-fs','dsh-ptc-runtime-node','dsh-skill-office','cordis-plugin-include','cordis-plugin-loader','dsh-app-boot']) {
+  const dir=path.join(root,'@deepseek-ai',name,'lib','types');
+  if (!fs.existsSync(dir)) continue;
+  for(const entry of fs.readdirSync(dir,{recursive:true}).filter(n=>n.endsWith('.d.ts'))) {
+    const lines=fs.readFileSync(path.join(dir,entry),'utf8').split('\n');
+    for(let i=0;i<lines.length;i++) if(/class (Session|ArraySessionData|SystemPrompt|ToolsService)|fromData\(|buildSessionHeader|constructor\(|applyEntryPatches|parseEntryYaml|registerExecutor|execute\(|register\(|office_render|office_convert|PROTOCOL_VERSION/.test(lines[i])) console.log('DECL',name,entry,i+1,lines.slice(Math.max(0,i-1),i+3).join(' ').slice(0,700));
+  }
+}
+const include=await import('@deepseek-ai/cordis-plugin-include');
+const entryPatch=include.applyEntryPatches([{id:'fixture',name:'fixture',config:{a:1}}],[{id:'fixture',config:{a:2}}],()=>{});
+console.log('ENTRY PATCH SHAPE',JSON.stringify(entryPatch));
+const prompt=await import('@deepseek-ai/dsh-system-prompt');
+console.log('PROMPT EXPORTS',Object.keys(prompt));
+const tools=await import('@deepseek-ai/dsh-tools/pipeline');
+console.log('PIPELINE EXPORTS',Object.keys(tools));
