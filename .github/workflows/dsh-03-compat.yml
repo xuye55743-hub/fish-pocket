@@ -41,6 +41,9 @@ jobs:
       - name: Verify consistent Harness versions
         working-directory: engine
         run: node test/verify-upgrade.mjs
+      - name: Inspect new session, plugin and connector APIs
+        working-directory: engine
+        run: node test/inspect-03-apis.mjs
       - name: Run original iOS engine tests
         working-directory: engine
         run: npm test

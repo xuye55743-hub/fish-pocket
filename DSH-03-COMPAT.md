@@ -16,3 +16,7 @@ Run 49462905350: dependency resolution failed because the existing 0.2 lockfile 
 ## Second CI findings and retry
 
 Run 49463015927 found ds-bot 0.4.7 pulls optional legacy executor and fs-patch peers; fs-patch defaulted to 0.2.2-alpha.3 and Cordis to 4.0.6-alpha.2. Registry metadata verified fs-patch 0.3.0-rc.2, ds-bot 0.4.12 and 0.4.13-alpha.4. Align Cordis 4.2.0 and fs-patch 0.3.0-rc.2. Upgrade Bot dependency and builtin pin together. Test both Bot candidates without overriding old executor packages to nonexistent versions, and probe community market only after the original tests and iOS bundle assembly pass. No native phone modules changed. Community market is not enabled in a released app yet.
+
+## Third CI findings
+
+Run 49463313130 resolved both Bot versions and passed the official package consistency audit. Stable Bot: 382 tests, 318 passed, 39 failed (remaining skipped/todo); IPA assembly was not reached. Most cascading native tool failures trace to the removed appendPluginRecord export. Other confirmed changes include Cordis entryListSchema, chat preset filesystem tools, Bot IDs, connector gateway and request context. The next CI collects the installed upstream API exports and concrete source call sites so migration can preserve audit/approval semantics rather than silently drop records. No failed assertions are disabled.
