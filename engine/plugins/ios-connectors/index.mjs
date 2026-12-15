@@ -22,7 +22,7 @@
 // crash), and the app, which sent it already, does not send it again.
 import fs from 'node:fs';
 import path from 'node:path';
-import { appendPluginRecord } from '@deepseek-ai/dsh-session';
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store';
 import { DEVICE_RECORD } from '../ios-native/cli.mjs';
 import { cardSeen } from '../ios-native/turn-source.mjs';
 import { optionHelp, parseOptions } from '../../runtime/cli-arguments.mjs';

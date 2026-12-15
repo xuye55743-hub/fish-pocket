@@ -20,3 +20,7 @@ Run 49463015927 found ds-bot 0.4.7 pulls optional legacy executor and fs-patch p
 ## Third CI findings
 
 Run 49463313130 resolved both Bot versions and passed the official package consistency audit. Stable Bot: 382 tests, 318 passed, 39 failed (remaining skipped/todo); IPA assembly was not reached. Most cascading native tool failures trace to the removed appendPluginRecord export. Other confirmed changes include Cordis entryListSchema, chat preset filesystem tools, Bot IDs, connector gateway and request context. The next CI collects the installed upstream API exports and concrete source call sites so migration can preserve audit/approval semantics rather than silently drop records. No failed assertions are disabled.
+
+## Native session migration
+
+Run 49463743716 verified that appendPluginRecord, pluginRecordOf and Session moved intact from dsh-session to dsh-session-store. Update the two production import sites and their tests, keeping session records and original tool execution/permission logic. DS Bot 0.4.12's shared gateway URL predicate now covers custom connectors; apply the original private-network HTTP predicate there, preserving HTTPS and the existing scope, rather than rewriting unrelated provider checks. Re-run the original tests to verify the migration. Other API changes, including tool executor and chat preset, still need work.

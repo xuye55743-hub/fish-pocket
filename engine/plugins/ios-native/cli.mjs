@@ -10,7 +10,7 @@
 // `schedule_create` unless `notify` is in the list beside it. Those stay ordinary tools, always
 // listed, which keeps the list fixed all the same.
 import { randomUUID } from 'node:crypto';
-import { appendPluginRecord } from '@deepseek-ai/dsh-session';
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store';
 import { currentActionCaller, withActionCaller } from '../../runtime/action-command.mjs';
 import { refusalKind } from './binding.mjs';
 import { cardFor, CARD_TOOLS } from './cards.mjs';

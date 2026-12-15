@@ -8,7 +8,7 @@ import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt';
 import ToolsService, { defineTool } from '@deepseek-ai/dsh-tools';
 import * as nativeExecutor from '@deepseek-ai/dsh-tool-executor-native';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
-import { Session, pluginRecordOf } from '@deepseek-ai/dsh-session';
+import { Session, pluginRecordOf } from '@deepseek-ai/dsh-session-store';
 import { DEVICE_RECORD, registerDeviceTools } from '../plugins/ios-native/cli.mjs';
 import { NativeRefusal, refusalCode, refusalKind, refusalOf } from '../plugins/ios-native/binding.mjs';
 import { cardFor, SHOWN } from '../plugins/ios-native/cards.mjs';

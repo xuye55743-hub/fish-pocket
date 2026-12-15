@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
-import { Session, pluginRecordOf } from '@deepseek-ai/dsh-session';
+import { Session, pluginRecordOf } from '@deepseek-ai/dsh-session-store';
 import IosConnectors, {
   applyCatalog, catalogFile, resetCatalog, restoreCatalog, runConnectors,
 } from '../plugins/ios-connectors/index.mjs';

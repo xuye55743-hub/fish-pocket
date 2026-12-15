@@ -45,14 +45,9 @@ const IMPORT = `import { lanHttp as __iosLanHttp } from ${JSON.stringify(HELPER)
 /** The ds-bot files rewritten, by the end of their URL, with the exact text replaced in each. */
 export const PATCHES = [
   {
-    file: '/ds-bot/src/host/connectors/index.js',
-    from: "insecure(url) && !/^http:\\/\\/(localhost|127\\.)/i.test(url)",
-    to: 'insecure(url) && !__iosLanHttp(url)',
-  },
-  {
     file: '/ds-bot/src/host/connectors/gateway.js',
-    from: "const loopbackHttp = url => /^http:\\/\\/(127\\.|localhost|::1)/i.test(String(url))",
-    to: 'const loopbackHttp = url => __iosLanHttp(url)',
+    from: "const allowedUrl = (parsed) => parsed.protocol === 'https:' || (parsed.protocol === 'http:' && loopbackHost(parsed))",
+    to: "const allowedUrl = (parsed) => parsed.protocol === 'https:' || __iosLanHttp(parsed.href)",
   },
 ];
 
