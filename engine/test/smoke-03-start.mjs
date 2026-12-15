@@ -24,15 +24,24 @@ try {
     if(published){
       const url=new URL(published.trim());
       if(url.protocol!=='http:'||url.hostname!=='127.0.0.1')throw Error('unexpected startup URL');
-      // The native client calls JSON endpoints with the token, not the
-      // optional web frontend (whose static assets may be absent in CI).
-      const token=url.searchParams.get('token');
-      if(!token)throw Error('Engine startup URL has no access token');
-      const endpoint=new URL('/api/ios-speech/status',url);
-      const response=await fetch(endpoint,{headers:{authorization:'Bearer '+token,accept:'application/json'},signal:AbortSignal.timeout(5000)}).catch(()=>null);
-      const status=await response?.json().catch(()=>null);
-      lastProbe=response ? 'speech status HTTP '+response.status : 'HTTP connection failed';
-      if(response?.ok&&typeof status?.ready==='boolean'){console.log('Real engine native API startup passed:',response.status);served=true;break;}
+      // Match EngineClient.swift: exchange launch token for the session
+      // cookie, then authenticate subsequent native JSON API calls with it.
+      if(!url.searchParams.get('token'))throw Error('Engine startup URL has no access token');
+      const auth=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(5000)}).catch(()=>null);
+      const cookie=auth?.headers.get('set-cookie')?.split(';')[0];
+      lastProbe=auth ? 'launch authentication HTTP '+auth.status : 'launch authentication connection failed';
+      if(cookie && auth.status===303){
+        const endpoint=new URL('/api/ios-speech/status',url);
+        const response=await fetch(endpoint,{headers:{cookie,accept:'application/json'},signal:AbortSignal.timeout(5000)}).catch(()=>null);
+        const status=await response?.json().catch(()=>null);
+        lastProbe=response ? 'speech status HTTP '+response.status : 'HTTP connection failed';
+        if(response?.ok&&typeof status?.ready==='boolean'){
+          const unauthenticated=await fetch(endpoint,{signal:AbortSignal.timeout(5000)});
+          if(unauthenticated.status!==401&&unauthenticated.status!==403)throw Error('Native endpoint accepted unauthenticated request');
+          console.log('Real engine native API startup passed:',response.status);
+          served=true;break;
+        }
+      }
     }
     if(/not restarting until the app asks/.test(output))break;
     await new Promise(resolve=>setTimeout(resolve,1000));

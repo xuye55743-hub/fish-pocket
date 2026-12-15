@@ -87,3 +87,12 @@ for(const [name,rel,pattern] of [
   const lines=fs.readFileSync(file,'utf8').split('\n');
   for(let i=0;i<lines.length;i++)if(pattern.test(lines[i]))console.log('SOURCE',name,i+1,lines.slice(Math.max(0,i-2),i+35).join('\n').slice(0,10000));
 }
+
+// Test fixtures must mount the same prerequisites as the upstream services.
+for(const name of ['dsh-system-prompt','dsh-tools','dsh-session-data-persisted','dsh-session-store','dsh-session','dsh-llm-pi-ai']) {
+ const file=path.join(root,'@deepseek-ai',name,'lib','index.js');
+ if(!fs.existsSync(file))continue;
+ const lines=fs.readFileSync(file,'utf8').split('\n');
+ const pattern=/static inject|class SystemPrompt|class ToolsService|class PersistedSessionDataService|static fromData\(|function checkSessionLog\(|function buildSessionHeader\(|class PiAiProviderRegistry|new PiAiProviderRegistry|function renderContextSections\(/;
+ for(let i=0;i<lines.length;i++)if(pattern.test(lines[i]))console.log('FIXTURE SOURCE',name,i+1,lines.slice(Math.max(0,i-2),i+16).join('\n').slice(0,5000));
+}

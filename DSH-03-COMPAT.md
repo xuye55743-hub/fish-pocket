@@ -44,3 +44,7 @@ Run 49466243684 metadata confirms session-delete 0.18.0 declares DSH >=0.2.2-rc.
 ## Tenth candidate
 
 Ninth run 49466662534: 497 passed, 20 failed. The session-delete version refusal no longer appears during boot. The real model route now reaches Cordis service registration, but stock piAiProviders is already registered. Namespace the secondary adapter's registry via the route-only reflection facade, leaving the stock registry intact; add a regression assertion with a preexisting stock registry. Probe the native speech status JSON API with the access token, rather than relying on the optional browser frontend. No successful IPA build yet.
+
+## Eleventh candidate
+
+Tenth run 49467952314: 497 passed, 20 failed. Boot no longer reports duplicate service registration or skipped bundles, and publishes a web URL. The native API probe received 401 because it used a bearer header, unlike the real Swift EngineClient, which exchanges the launch URL token for a session cookie with a 303 response. Reproduce the actual client authentication handshake in the smoke test and assert unauthenticated requests still fail. Gather upstream service prerequisites for remaining regression fixtures. This does not bypass authentication or change app permissions.
