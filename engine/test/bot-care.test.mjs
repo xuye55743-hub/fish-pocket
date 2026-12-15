@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Context } from '@deepseek-ai/cordis';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
+import { SessionDataService } from '@deepseek-ai/dsh-session-data';
 import { SystemPrompt, renderContextSections } from '@deepseek-ai/dsh-system-prompt';
 import { BOT_SECTION, CONTEXT, MINOR_CONTEXT, MINOR_NOTE, MINOR_OFF_CONTEXT, MINOR_OFF_NOTE, MINOR_OFF_TEXT, MINOR_TEXT, NOTE, addBotCare, careText, installBotCare, minorModeOn, toldMinorMode } from '../plugins/ios-host/bot-care.mjs';
 
@@ -69,8 +70,10 @@ test('the switch is read from the app\'s file, off when it is missing or unreada
 
 test('the note holds through the per-request refresh and follows the switch', async () => {
   const ctx = new Context();
+  await ctx.plugin(SessionDataService);
   await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt, {});
+  assert.ok(ctx.systemPrompt, 'prompt service and projection prerequisites must be active');
   let isBot = true;
   let minor = false;
   ctx.systemPrompt.section({ name: BOT_SECTION, order: 640, interpolate: false, text: () => (isBot ? 'rules' : '') });
@@ -132,8 +135,10 @@ test('a Session told the user is a minor is told once when minor mode is turned 
 test('turning minor mode off changes the snapshot once, then it holds', async () => {
   for (const isBot of [true, false]) {
     const ctx = new Context();
+    await ctx.plugin(SessionDataService);
     await ctx.plugin(SessionProjectionRegistry);
     await ctx.plugin(SystemPrompt, {});
+    assert.ok(ctx.systemPrompt, 'prompt service and projection prerequisites must be active');
     let minor = true;
     ctx.systemPrompt.section({ name: BOT_SECTION, order: 640, interpolate: false, text: () => (isBot ? 'rules' : '') });
     ctx.systemPrompt.context({ name: 'working-directory', order: 10, text: () => 'cwd' });

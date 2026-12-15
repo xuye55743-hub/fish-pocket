@@ -52,3 +52,7 @@ Tenth run 49467952314: 497 passed, 20 failed. Boot no longer reports duplicate s
 ## Twelfth candidate
 
 Eleventh run 49469804018: both Bot variants passed real engine startup with authenticated native API HTTP 200; stable 497 passed, 20 failed. Mount the real new session projection prerequisite in the system prompt regression fixtures. Verify exact text content under the new pi-ai text-block wire format. Keep the shell capability check, recognizing that git depends on its iOS native binding (checked when available, not on Linux). Migrate the connectors test sessions to real in-memory data and Session.fromData rather than obsolete Session.create; preserve all card assertions. Capture full upstream registry contracts before changing the native execution pipeline. No device feature has been removed; native pipeline, chat preset and Office still need migration and testing.
+
+## Thirteenth candidate (2026-12-15)
+
+Run 49470971532: stable 505 passed, 12 failed, 30 other tests; both engine startup smoke tests and community metadata checks passed. Prompt fixtures still have no active systemPrompt service after mounting the projection registry alone. Mount the actual session data service as well, and assert the service is present before exercising the unchanged prompt assertions. Inspect the replacement native registry, office skill and preset packages before migrating production execution. This candidate does not claim the remaining native, Office, PTC or preset failures are fixed. No security gates or tests removed.

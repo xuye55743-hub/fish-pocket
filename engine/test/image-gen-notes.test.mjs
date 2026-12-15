@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { Context } from '@deepseek-ai/cordis';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
+import { SessionDataService } from '@deepseek-ai/dsh-session-data';
 import { SystemPrompt, renderContextSections } from '@deepseek-ai/dsh-system-prompt';
 import { CANVAS_CLOSED, CANVAS_CONTEXT, IMAGE_CONTEXT, SETTINGS_CONTEXT, SETTINGS_NOTE, WEB_SETTINGS_PATH, addSettingsNote, dropClosedCanvas, installImageGenNotes } from '../plugins/ios-host/image-gen-notes.mjs';
 
@@ -41,8 +42,10 @@ test('only the closed-canvas note is dropped', () => {
 
 test('the drop holds through the per-request refresh, and an opened canvas comes back on the next assembly', async () => {
   const ctx = new Context();
+  await ctx.plugin(SessionDataService);
   await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt, {});
+  assert.ok(ctx.systemPrompt, 'prompt service and projection prerequisites must be active');
   let digest = `${CANVAS_CLOSED} No canvas is open.`;
   ctx.systemPrompt.context({ name: IMAGE_CONTEXT, order: 59, text: () => 'Image tools current default provider: google.' });
   ctx.systemPrompt.context({ name: CANVAS_CONTEXT, order: 60, text: () => digest });

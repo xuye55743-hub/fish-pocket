@@ -114,3 +114,18 @@ for(const [name,rel] of [
 }
 const scope=path.join(root,'@deepseek-ai');
 console.log('INSTALLED REGISTRY PACKAGES',fs.readdirSync(scope).filter(name=>/registry|tool-fs|office|session-data|time-context|reminder/.test(name)));
+
+// Read actual replacement packages and composed preset source, including
+// the projection service's own injection requirements.
+for(const name of ['dsh-session-projection','dsh-tool-registry-native','dsh-skill-office','dsh-official-bundles','dsh-latest-reminder','dsh-ptc-runtime-node']) {
+ const dir=path.join(root,'@deepseek-ai',name);
+ if(!fs.existsSync(dir))continue;
+ const pkg=JSON.parse(fs.readFileSync(path.join(dir,'package.json'),'utf8'));
+ console.log('REPLACEMENT PACKAGE',name,JSON.stringify(pkg.exports??pkg.main));
+ for(const entry of ['lib/index.js','lib/types/index.d.ts']) {
+  const file=path.join(dir,entry);
+  if(!fs.existsSync(file))continue;
+  const lines=fs.readFileSync(file,'utf8').split('\n');
+  for(let i=0;i<lines.length;i++)if(/static inject|export.*inject|setRoot\(|office_render|office_convert|latest-reminder|tool-fs|preset-chat|class SessionProjectionRegistry|function apply\(/.test(lines[i]))console.log('REPLACEMENT SOURCE',name,entry,i+1,lines.slice(Math.max(0,i-2),i+22).join('\n').slice(0,6000));
+ }
+}
