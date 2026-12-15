@@ -32,18 +32,20 @@ rename="$dir/llhttp-prefix.h"
     | sort -u | sed -E 's/.*/#define & dsh_git_&/'
 } > "$rename"
 
-# slice  sysroot  system-name
+# The addon used by the native tests runs on the host Mac. The two
+# libraries embedded in the app always target arm64, including on Intel.
+# slice  sysroot  system-name  architecture
 slices=(
-  "ios-arm64 iphoneos iOS"
-  "ios-arm64-simulator iphonesimulator iOS"
-  "macos macosx Darwin"
+  "ios-arm64 iphoneos iOS arm64"
+  "ios-arm64-simulator iphonesimulator iOS arm64"
+  "macos macosx Darwin $(uname -m)"
 )
 for entry in "${slices[@]}"; do
-  read -r slice sysroot system <<<"$entry"
+  read -r slice sysroot system architecture <<<"$entry"
   build="$dir/build/$slice"
   deployment=$([ "$system" = iOS ] && echo 17.0 || echo 13.0)
   "${cmake[@]}" -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_SYSTEM_NAME="$system" -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    -DCMAKE_SYSTEM_NAME="$system" -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$architecture" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET="$deployment" -DCMAKE_INSTALL_PREFIX="$dir/$slice" \
     -DCMAKE_C_FLAGS="-include $rename -fmacro-prefix-map=$src=libgit2" \
     -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTS=OFF -DBUILD_CLI=OFF -DBUILD_EXAMPLES=OFF \

@@ -93,3 +93,7 @@ The mainland Release build requires the content producer code supplied by the se
 Additional Linux checks used disposable directories outside the checkout. The 14 Office cases passed using Poppler for the PDF operations. The five Git cases passed with the native Git code and libgit2 1.9.7 built for Linux, isolating the host system Git configuration for both sides of the comparison. Apple-specific behavior still requires the Mac tests.
 
 Separately, dshmarket 1.88.3 activated, served its status and deactivated with both DS Bot 0.4.12 and 0.4.13. Agent Bridge 1.2.1 now passes the DSH version gate. With connector auto-start disabled in a temporary profile the local connections route returned HTTP 200 but reported ready=false and a bridge startup failure. MeshCall 0.5.1 expects a separate router executable and ships no iOS build. Keep the bridge out of the builtin set. The shipped Bot remains 0.4.12.
+
+## Eighteenth candidate (2026-12-16)
+
+[Run 49646807271](https://github.com/xuye55743-hub/fish-pocket/actions/runs/49646807271) passed the migration, both Bot variants and the community checks. Each of the four engine runs reported 534 passes, zero failures and 40 platform skips. [The Apple jobs](https://github.com/xuye55743-hub/fish-pocket/actions/runs/49646807197/attempts/1) were never assigned a runner. GitHub reported capacity constraints on macOS arm64. Use a standard Intel Mac for the native host suites and build the host libgit2 for that architecture. Both iOS slices remain arm64. The app still requires Xcode 27.2 on Apple silicon.

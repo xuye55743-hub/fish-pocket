@@ -24,11 +24,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The host addons don't need the iOS 27 SDK. They can run while an
-  # Xcode 27 runner is busy, even when the app build never starts.
+  # The host addons don't need the iOS 27 SDK. Use a different runner
+  # pool from the arm64 builds so both jobs don't wait for the same Macs.
   native:
     if: github.ref == 'refs/heads/dsh-0.3-compat'
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -130,7 +130,7 @@ jobs:
             vendor/libgit2/ios-arm64
             vendor/libgit2/ios-arm64-simulator
             vendor/libgit2/macos
-          key: libgit2-${{ runner.os }}-${{ hashFiles('scripts/build-libgit2.sh') }}
+          key: libgit2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-libgit2.sh') }}
 
       - name: Build libgit2
         if: steps.libgit2.outputs.cache-hit != 'true'
