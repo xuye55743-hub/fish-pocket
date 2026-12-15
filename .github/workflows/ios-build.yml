@@ -23,14 +23,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # These are macOS C tests, independent of the iOS 27 SDK. Validate all
+  # Darwin-only cases even if the Xcode runner is queued or the app fails.
+  native:
+    if: github.ref == 'refs/heads/dsh-0.3-compat'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - name: Build native bridges and check the platform-specific tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/build-image-addon.sh
+          scripts/build-git-addon.sh
+          cd engine
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test --test-reporter=tap test/git.test.mjs test/root.test.mjs test/sharp.test.mjs test/office-kit-ios.test.mjs | tee "$RUNNER_TEMP/native.tap"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/native.tap"
+          node --test test/lan-http.test.mjs
+
   build:
     # The Xcode the app is built with everywhere else: local builds and Xcode Cloud are on
     # Xcode 27, and an older compiler here fails code they accept (it gave up type-checking a
-    # long SwiftUI body). `xcode-27` is GitHub's macOS 27 image, a preview for now.
+    # long SwiftUI body). `xcode-27` is GitHub's macOS 27 image.
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v5
         with:
@@ -91,15 +120,6 @@ jobs:
       - name: Build libgit2
         if: steps.libgit2.outputs.cache-hit != 'true'
         run: scripts/build-libgit2.sh
-
-      - name: Exercise the macOS native bridges for the iOS candidate
-        if: github.ref == 'refs/heads/dsh-0.3-compat'
-        run: |
-          scripts/build-image-addon.sh
-          scripts/build-git-addon.sh
-          cd engine
-          npm ci --ignore-scripts --no-audit --no-fund
-          node --test test/git.test.mjs test/root.test.mjs test/sharp.test.mjs test/office-kit-ios.test.mjs test/lan-http.test.mjs
 
       # Only the xcframework; the download, source and build trees stay out.
       - name: Cache FFmpeg

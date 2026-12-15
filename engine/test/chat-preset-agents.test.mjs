@@ -58,7 +58,8 @@ function harness({ preset = 'chat', log = [], efforts = ['off', 'high'] } = {}) 
     logger: { warn: () => {} },
     tools: {
       get: () => undefined,
-      getAll: () => ['web_search', 'read', 'bash', 'notify', 'generate_image', HANDOFF_TOOL].map((name) => ({ name })),
+      // DSH has not finished checking either web provider at agent/created.
+      getAll: () => ['read', 'bash', 'notify', 'generate_image', HANDOFF_TOOL].map((name) => ({ name })),
       include: registry => { calls.registered.push(registry); return () => {}; },
     },
     get: (name) => ({
@@ -87,7 +88,7 @@ function harness({ preset = 'chat', log = [], efforts = ['off', 'high'] } = {}) 
 test('a new chat Session gets the chat tools and starts with thinking off', async () => {
   const { calls, start } = harness();
   await start();
-  assert.deepEqual(calls.restrict, [{ allow: ['web_search', 'read', HANDOFF_TOOL, 'generate_image', 'notify'] }]);
+  assert.deepEqual(calls.restrict, [{ allow: ['web_search', 'web_fetch', 'read', HANDOFF_TOOL, 'generate_image', 'notify'] }]);
   assert.deepEqual(calls.selected, [OFF]);
 });
 

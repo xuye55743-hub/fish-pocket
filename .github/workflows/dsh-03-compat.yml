@@ -62,6 +62,27 @@ jobs:
           npm ls @deepseek-ai/dsh-settings @deepseek-ai/cordis dshmarket
           node test/smoke-03-start.mjs --market
           npm test
+  migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ddc30480d943cf8fa5ba0afbaa0905fdcff78f03
+          path: .compat-baseline
+          sparse-checkout: engine
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Upgrade a 0.2 profile, restart and restore the stopped backup
+        run: |
+          npm ci --prefix .compat-baseline/engine --ignore-scripts --no-audit --no-fund
+          npm ci --prefix engine --ignore-scripts --no-audit --no-fund
+          node engine/test/upgrade-03.mjs .compat-baseline/engine
   community:
     runs-on: ubuntu-latest
     timeout-minutes: 15

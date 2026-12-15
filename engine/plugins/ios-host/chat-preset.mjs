@@ -99,7 +99,11 @@ export function installChatPreset(ctx) {
     if (restricted.has(agent)) return;
     const tools = agent.ctx.get('tools');
     const visible = ctx.tools.getAll(agent).map(definition => definition.name);
-    // Voice eligibility is per Agent and may arrive after this listener.
+    // The preset includes these two definitions. DSH 0.3 adds them to the
+    // Agent only after its async route checks, including after a model change.
+    // Keep the names in the mask. The provider still decides availability.
+    visible.push('web_search', 'web_fetch');
+    // Voice eligibility is also per Agent and may arrive after this listener.
     if (ctx.tools.get('send_voice_message')) visible.push('send_voice_message');
     try {
       restricted.set(agent, tools.restrict({ allow: allowedTools(visible) }));

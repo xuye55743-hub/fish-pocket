@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-export async function checkNative({ url, cookie, dir, engine, market }) {
+export function nativeClient({ url, cookie }) {
   const request = (route, payload) => fetch(new URL(route, url), {
     headers: { cookie, accept: 'application/json', 'content-type': 'application/json', origin: url.origin },
     method: payload === undefined ? 'GET' : 'POST',
@@ -24,13 +24,6 @@ export async function checkNative({ url, cookie, dir, engine, market }) {
   const call = (method, args = {}) => post('/api/' + method, {
     type: 'client-request', rpcId: randomUUID(), method, payload: { args },
   });
-  const state = await post('/api/bot', { endpoint: 'state', payload: {} });
-  assert.ok(Array.isArray(state.bots) && Array.isArray(state.rooms), 'Bot team state');
-  const { workspace } = await call('workspace/create', { request: { path: path.join(dir, 'workspace') } });
-  const { sessionId } = await call('session/create', { request: { workspaceId: workspace.workspaceId, agentPreset: 'chat' } });
-  assert.ok(sessionId);
-  const listed = async () => (await call('session/list', { _request: {} })).items.some(item => item.sessionId === sessionId);
-  assert.ok(await listed());
   const apply = async (action, id) => {
     assert.ok(id);
     const [receipt] = await post('/api/dsh-session-delete-api/apply', { action, ids: [id] });
@@ -38,6 +31,18 @@ export async function checkNative({ url, cookie, dir, engine, market }) {
     assert.equal(receipt.ok, true, action + ' ' + (receipt.error?.code ?? ''));
     return receipt.value;
   };
+  return { request, post, call, apply };
+}
+
+export async function checkNative({ url, cookie, dir, engine, market }) {
+  const { request, post, call, apply } = nativeClient({ url, cookie });
+  const state = await post('/api/bot', { endpoint: 'state', payload: {} });
+  assert.ok(Array.isArray(state.bots) && Array.isArray(state.rooms), 'Bot team state');
+  const { workspace } = await call('workspace/create', { request: { path: path.join(dir, 'workspace') } });
+  const { sessionId } = await call('session/create', { request: { workspaceId: workspace.workspaceId, agentPreset: 'chat' } });
+  assert.ok(sessionId);
+  const listed = async () => (await call('session/list', { _request: {} })).items.some(item => item.sessionId === sessionId);
+  assert.ok(await listed());
   const entry = await apply('delete', sessionId);
   assert.equal(entry.sessionId, sessionId);
   assert.equal(await listed(), false);
