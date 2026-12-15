@@ -8,3 +8,7 @@ Based on Fish Pocket by imsai-sh: https://github.com/imsai-sh/fish-pocket . For 
 - CI resolves a fresh lockfile, runs the original engine tests including overlay profile tests, and attempts the original iOS bundle assembly. The checked-in lockfile is still the baseline until successful dependency resolution can be retrieved and reviewed.
 - Community plugin metadata is checked separately. dshmarket and Agent Bridge are NOT automatically installed or enabled; native desktop Computer Use cannot replace iCTRL. New frontend features, Office migration, plugin lifecycle and rollback need separate implementation and tests.
 - No IPA is published by this workflow; a private build destination and Xcode 27+ are needed for a personal modified build. Do not treat an engine test as device validation.
+
+## First CI findings and retry
+
+Run 49462905350: dependency resolution failed because the existing 0.2 lockfile retained old peers. Community metadata passed. dshmarket 1.88.2 declares compatibility with the 0.3 prerelease range; the public Agent Bridge 1.1.0 excludes 0.3. DS Bot 0.4.7 has wildcard peers, including legacy executor packages, so compatibility remains unproven. The next run resolves from a clean lockfile and aligns existing shared official packages to the matching NEXT runtime. Do not use --force or --legacy-peer-deps. The original native phone features remain intact. No community plugin is auto-enabled before compatibility and permission review.

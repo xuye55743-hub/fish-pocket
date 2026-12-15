@@ -19,8 +19,15 @@ jobs:
       - name: Resolve candidate engine and refresh lockfile
         working-directory: engine
         run: |
+          rm -f package-lock.json
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
+      - name: Save candidate lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-03-candidate-lock
+          path: engine/package-lock.json
+          retention-days: 5
       - name: Verify consistent Harness versions
         working-directory: engine
         run: node test/verify-upgrade.mjs
@@ -44,3 +51,8 @@ jobs:
           npm view dshmarket@1.88.2 version engines dependencies peerDependencies --json
           npm view @agents-anywhere/dsh-agent-bridge@1.1.0 version engines dependencies peerDependencies --json
           npm view ds-bot@0.4.7 version engines dependencies peerDependencies --json
+          npm view ds-bot dist-tags --json
+          npm view @agents-anywhere/dsh-agent-bridge dist-tags --json
+          npm view @deepseek-ai/dsh-tool-executor-ptc dist-tags --json
+          npm view @deepseek-ai/dsh-tool-executor-native dist-tags --json
+          npm view @deepseek-ai/dsh-fs-patch dist-tags --json
