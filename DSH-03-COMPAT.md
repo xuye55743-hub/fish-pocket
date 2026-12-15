@@ -36,3 +36,7 @@ Run 49464595338: 479 passed and 22 failed. Update the model-route regression fix
 ## Eighth candidate
 
 Seventh run 49465547719 stable Bot: 496 passed, 21 failed. The embedded engine emitted a web URL but its output masks the access token; the smoke probe must read the private web-url file rather than logs. Independently the boot log proves the Fish Pocket model route failed because the manually constructed Cordis context lacks new service infrastructure. Preserve the route-only adapter facade while proxying the actual context, including its scope and internal symbols. Fix the Bot config regression fixture to use the observed applyEntryPatches result's data array. Require the real HTTP boot plus no inactive entries or incompatible bundled plugins. The old session-delete plugin explicitly refuses 0.3; inspect available releases, do not bypass its compatibility guard. These candidate changes remain unverified until CI completes.
+
+## Ninth candidate
+
+Run 49466243684 metadata confirms session-delete 0.18.0 declares DSH >=0.2.2-rc.2 <0.4.0-0 and Node >=24. Upgrade the dependency and builtin pin together instead of bypassing the old plugin's safety guard. Update third-party notices for the stable Bot and session-delete versions. Actual activation and deletion behavior still require validation.

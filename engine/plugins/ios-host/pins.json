@@ -10,7 +10,7 @@
     "builtin": true
   },
   "@xrn1997/dsh-session-delete": {
-    "version": "0.14.1",
+    "version": "0.18.0",
     "repository": "xrn1997/dsh-session-delete",
     "builtin": true
   }

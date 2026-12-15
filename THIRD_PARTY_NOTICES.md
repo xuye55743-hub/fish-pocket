@@ -27,9 +27,9 @@
 | [SwiftMath](https://github.com/mgriebling/SwiftMath) | 1.7.3 | MIT；随包的数学字体各有许可证（GUST 字体许可证、SIL OFL 等），见其 README 的 Fonts 一节 | Copyright (c) 2023 Computer Inspirations | 回复里的公式排版 |
 | [KaTeX](https://github.com/KaTeX/KaTeX) | 0.18.7 | MIT（包括随包的字体） | Copyright (c) 2013-2020 Khan Academy and other contributors | SwiftMath 排不了的公式（带中文、`\xrightarrow`、`\boxed` 等）改由它排版，和网页版同一版本；只带 woff2 字体，`scripts/build-katex.sh` 生成 |
 | [pnpm](https://github.com/pnpm/pnpm) | 11.28.5 | MIT | Rico Sta. Cruz、Zoltan Kochan 及贡献者 | 插件安装 |
-| [DS Bot](https://github.com/Fei2411/DS-Bot)（`ds-bot`） | 0.4.7 | Apache-2.0 | Copyright 2026 Fei2411 and the DS Bot contributors | Bot 功能的后台，内置在引擎里 |
+| [DS Bot](https://github.com/Fei2411/DS-Bot)（`ds-bot`） | 0.4.12 | Apache-2.0 | Copyright 2026 Fei2411 and the DS Bot contributors | Bot 功能的后台，内置在引擎里 |
 | [dsh-image-gen](https://github.com/shanliuling/dsh-image-gen)（`dsh-image-gen`） | 0.11.4 | Apache-2.0 | Copyright 2026 shanliuling | 生图功能的后台，内置在引擎里；网页版里的画布、图库和 Studio 是它自己的界面 |
-| [dsh-session-delete](https://github.com/xrn1997/dsh-session-delete)（`@xrn1997/dsh-session-delete`） | 0.14.1 | Apache-2.0 | Copyright 2026 xrn1997 | 永久删除会话，内置在引擎里；网页版里的删除入口和回收站是它自己的界面 |
+| [dsh-session-delete](https://github.com/xrn1997/dsh-session-delete)（`@xrn1997/dsh-session-delete`） | 0.18.0 | Apache-2.0 | Copyright 2026 xrn1997 | 永久删除会话，内置在引擎里；网页版里的删除入口和回收站是它自己的界面 |
 | [Simple Icons](https://github.com/simple-icons/simple-icons) | 16.37.0 | CC0-1.0 | Simple Icons 贡献者 | 连接器页面的品牌图标 |
 | [page-agent](https://github.com/alibaba/page-agent)（`@page-agent/page-controller`、`@page-agent/ui`） | 1.12.4 | MIT | Copyright (c) 2026 SimonLuvRamen, Copyright (c) 2026 Alibaba Group Holding Limited | 智能体操作浏览器时读网页、点击和输入，操作时网页上的光效、指针和状态面板 |
 | [ai-motion](https://www.npmjs.com/package/ai-motion) | 0.4.8 | MIT | Copyright (c) 2025 Simon | page-agent 遮罩层的动态光效 |

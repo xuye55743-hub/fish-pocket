@@ -4,7 +4,7 @@
   "type": "module",
   "dependencies": {
     "@deepseek-ai/dsh": "0.3.0-rc.2",
-    "@xrn1997/dsh-session-delete": "0.14.1",
+    "@xrn1997/dsh-session-delete": "0.18.0",
     "ds-bot": "0.4.12",
     "dsh-image-gen": "0.11.4",
     "iconv-lite": "0.7.3",
