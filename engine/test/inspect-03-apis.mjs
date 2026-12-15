@@ -71,3 +71,19 @@ const prompt=await import('@deepseek-ai/dsh-system-prompt');
 console.log('PROMPT EXPORTS',Object.keys(prompt));
 const tools=await import('@deepseek-ai/dsh-tools/pipeline');
 console.log('PIPELINE EXPORTS',Object.keys(tools));
+
+// Capture the upstream provider service and session constructors for subsequent migration.
+for(const [name,rel,pattern] of [
+ ['cordis','lib/index.js',/class Service/],
+ ['dsh-llm-pi-ai','lib/index.js',/class PiAiProviderRegistry|function apply\(/],
+ ['dsh-session-store','lib/types/index.d.ts',/SessionConstructionOptions|fromData\(/],
+ ['dsh-session-data','lib/types/data.d.ts',/create\(id|abstract create|class SessionDataService/],
+ ['dsh-session','lib/types/validation.d.ts',/checkSessionLog\(/],
+ ['dsh-system-prompt','lib/types/index.d.ts',/assemble\(|refreshContext\(|system-prompt\/assemble/],
+ ['dsh-tools','lib/types/index.d.ts',/selectRoot|root\(|resolve\(/],
+]) {
+  const file=path.join(root,'@deepseek-ai',name,rel);
+  if(!fs.existsSync(file))continue;
+  const lines=fs.readFileSync(file,'utf8').split('\n');
+  for(let i=0;i<lines.length;i++)if(pattern.test(lines[i]))console.log('SOURCE',name,i+1,lines.slice(Math.max(0,i-2),i+35).join('\n').slice(0,10000));
+}

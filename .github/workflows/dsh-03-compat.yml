@@ -73,6 +73,8 @@ jobs:
       - name: Inspect community plugin package metadata
         run: |
           npm view dshmarket@1.88.2 version engines dependencies peerDependencies --json
+          npm view @xrn1997/dsh-session-delete dist-tags versions --json
+          npm view @xrn1997/dsh-session-delete@latest version engines peerDependencies --json
           npm view @agents-anywhere/dsh-agent-bridge@1.1.0 version engines dependencies peerDependencies --json
           npm view ds-bot@0.4.7 version engines dependencies peerDependencies --json
           npm view ds-bot@0.4.12 dependencies peerDependencies peerDependenciesMeta --json

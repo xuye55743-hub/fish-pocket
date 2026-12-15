@@ -24,7 +24,7 @@ test('a Bot consumes profile settings at launch and on reload, with the iOS defa
     memoryReviewDelayMs: 600_000, checkTokens: 120_000, codeMode: { enabled: false },
     updateCheck: true, commandShield: true, telemetry: true,
   };
-  const entries = applyEntryPatches([{ id: 'bot', name: 'ds-bot', config: profile }], [botPatch], message => assert.fail(message));
+  const { data: entries } = applyEntryPatches([{ id: 'bot', name: 'ds-bot', config: profile }], [botPatch], message => assert.fail(message));
   // The host plugin can follow ds-bot in the resolved table, as it does on the phone.
   const policy = overlay.flatMap(row => row.insert ?? []).find(row => row.id === 'ios-bot-config');
   entries.push({ ...policy, name: fileURLToPath(new URL('../' + policy.name, import.meta.url)) });

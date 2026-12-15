@@ -212,22 +212,33 @@ export function modelsFromListing(body) {
  * belong to the `llm-pi-ai` entry are dropped.
  */
 function routeOnly(ctx, wrap, headers) {
-  return {
-    fiber: ctx.fiber,
-    logger: ctx.logger,
-    get: (service) => ctx.get(service),
+  // Cordis 4.2 services need the real context's scope and internal symbols.
+  // Keep the route's LLM registration facade, but forward all other service
+  // infrastructure to the actual plugin context (not a hand-built object).
+  const llm = {
+    registerAdapter: (routes, adapter) => ctx.llm.registerAdapter(routes, wrap(adapter)),
+    registerConfigurableProviders: () => ({ replace() {}, dispose() {} }),
+    registerModelDiscovery: () => () => {},
+  };
+  const overrides = {
+    llm,
+    get: (service) => service === 'llm' ? llm : ctx.get(service),
     waterfall: (event, ...args) => {
       const result = ctx.waterfall(event, ...args);
       return event === 'llm-pi-ai/request-headers' ? headers(result) : result;
     },
+    // The route owns only its adapter. Do not mount the stock settings or
+    // discovery handlers a second time.
     inject() {},
     on: () => () => {},
-    llm: {
-      registerAdapter: (routes, adapter) => ctx.llm.registerAdapter(routes, wrap(adapter)),
-      registerConfigurableProviders: () => ({ replace() {}, dispose() {} }),
-      registerModelDiscovery: () => () => {},
-    },
   };
+  return new Proxy(ctx, {
+    get(target, key) {
+      if (Object.hasOwn(overrides, key)) return overrides[key];
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 }
 
 export function apply(ctx) {
