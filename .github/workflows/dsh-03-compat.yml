@@ -1,0 +1,46 @@
+name: DSH 0.3 iOS compatibility
+on:
+  push:
+    branches: [dsh-0.3-compat]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Resolve candidate engine and refresh lockfile
+        working-directory: engine
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify consistent Harness versions
+        working-directory: engine
+        run: node test/verify-upgrade.mjs
+      - name: Run original iOS engine tests
+        working-directory: engine
+        run: npm test
+      - name: Validate actual iOS bundle assembly
+        run: bash scripts/build-engine.sh
+  community:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Inspect community plugin package metadata
+        run: |
+          npm view dshmarket@1.88.2 version engines dependencies peerDependencies --json
+          npm view @agents-anywhere/dsh-agent-bridge@1.1.0 version engines dependencies peerDependencies --json
+          npm view ds-bot@0.4.7 version engines dependencies peerDependencies --json
